@@ -2,7 +2,7 @@
 // Settings: player name, website theme, board material, piece material.
 // Saved on this device (localStorage). Applied via body[data-theme|data-board|data-pieces] + glyphFor().
 const SETT_KEY='knightfall-settings-v1';
-const SETT_DEFAULTS={name:'',theme:'green',board:'green',pieces:'classic'};
+const SETT_DEFAULTS={name:'',theme:'green',board:'green',pieces:'classic',sound:true};
 
 function loadSettings(){
   try{
@@ -18,6 +18,8 @@ function applySettings(){
   document.body.dataset.theme=s.theme;
   document.body.dataset.board=s.board;
   document.body.dataset.pieces=s.pieces;
+  // Sound effects on/off (during games) — also keeps the 🔊 top-bar button in sync.
+  try{ soundOn = s.sound!==false; if(typeof syncSoundBtn=='function') syncSoundBtn(); }catch(e){}
 }
 
 const SETT_THEMES=[
@@ -47,6 +49,7 @@ function setSetting(key,val){
   if(typeof renderBoard=='function') renderBoard();
   if(typeof renderPlayers=='function') renderPlayers();
   refreshSettings();
+  if(key=='sound' && val===true && typeof playSound=='function') setTimeout(()=>playSound('move'),30); // a little preview "click"
 }
 
 function refreshSettings(){
@@ -85,8 +88,20 @@ function refreshSettings(){
       <div class="opt-grid">${SETT_PIECES.map(pieceBtn).join('')}</div>
     </div>
     <div class="set-card">
+      <h2>🔊 Sound effects</h2>
+      <p class="set-hint">The little sounds when pieces move, capture, check, and the game ends. Turn this off to play silently.</p>
+      <div class="opt-grid">
+        <button class="opt-btn ${s.sound!==false?'sel':''}" data-set-sound="on">
+          <span class="theme-prev" style="background:#312e2b;font-size:22px;display:grid;place-items:center">🔊</span>
+          <b>On</b><small>Moves, captures &amp; checks make sound</small></button>
+        <button class="opt-btn ${s.sound===false?'sel':''}" data-set-sound="off">
+          <span class="theme-prev" style="background:#312e2b;font-size:22px;display:grid;place-items:center">🔇</span>
+          <b>Off</b><small>No sound during games</small></button>
+      </div>
+    </div>
+    <div class="set-card">
       <h2>↺ Start over</h2>
-      <p class="set-hint">Back to Classic Green everywhere, with no name set.</p>
+      <p class="set-hint">Back to Classic Green everywhere, sound on, with no name set.</p>
       <button class="btn-gray" id="setReset">Reset all settings</button>
     </div>`;
   const nameInput=document.getElementById('setName');
@@ -99,8 +114,9 @@ function refreshSettings(){
   root.querySelectorAll('[data-set-theme]').forEach(b=>b.onclick=()=>setSetting('theme',b.dataset.setTheme));
   root.querySelectorAll('[data-set-board]').forEach(b=>b.onclick=()=>setSetting('board',b.dataset.setBoard));
   root.querySelectorAll('[data-set-pieces]').forEach(b=>b.onclick=()=>setSetting('pieces',b.dataset.setPieces));
+  root.querySelectorAll('[data-set-sound]').forEach(b=>b.onclick=()=>setSetting('sound', b.dataset.setSound=='on'));
   document.getElementById('setReset').onclick=async ()=>{
-    if(typeof askConfirm=='function' && !await askConfirm('Your name, website theme, board and pieces will go back to the defaults.',{title:'Reset all settings?',confirmLabel:'Reset',danger:true})) return;
+    if(typeof askConfirm=='function' && !await askConfirm('Your name, website theme, board, pieces and sound will go back to the defaults.',{title:'Reset all settings?',confirmLabel:'Reset',danger:true})) return;
     saveSettings(Object.assign({},SETT_DEFAULTS));
     applySettings();
     if(typeof renderBoard=='function') renderBoard();

@@ -41,6 +41,7 @@ function isHumanTurn(){
 }
 function playSound(kind){
   if(!soundOn) return;
+  if(typeof loadSettings=='function' && loadSettings().sound===false) return; // Settings → Sound effects off
   try{
     audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
     const t=audioCtx.currentTime, o=audioCtx.createOscillator(), g=audioCtx.createGain();
@@ -554,7 +555,12 @@ $('copyBtn').onclick=async()=>{
   try{await navigator.clipboard.writeText(pgn.trim()); toast('PGN copied 📋');}
   catch(e){toast(pgn.trim()||'No moves yet');}
 };
-$('soundBtn').onclick=()=>{soundOn=!soundOn; $('soundBtn').textContent=soundOn?'🔊':'🔇';};
+function syncSoundBtn(){ const b=$('soundBtn'); if(b) b.textContent=soundOn?'🔊':'🔇'; }
+$('soundBtn').onclick=()=>{
+  soundOn=!soundOn; syncSoundBtn();
+  if(typeof loadSettings=='function'){ const s=loadSettings(); s.sound=soundOn; saveSettings(s); } // keep Settings in sync
+  if(soundOn) playSound('move');
+};
 $('navRules').onclick=()=>$('rulesModal').classList.remove('hidden');
 $('rulesClose').onclick=()=>$('rulesModal').classList.add('hidden');
 $('rulesModal').addEventListener('click',e=>{if(e.target==$('rulesModal')) $('rulesModal').classList.add('hidden');});
