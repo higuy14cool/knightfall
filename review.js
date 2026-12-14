@@ -4,11 +4,11 @@ let reviewState=null; // {record, ply, posList, cache:{}, savedLive}
 
 const PIECE_NAME={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'};
 const LABEL_BADGE={
-  best:['🟢 Best move','badge-best'],
-  good:['👍 Good move','badge-good'],
-  inaccuracy:['🤔 Inaccuracy','badge-inaccuracy'],
-  mistake:['😬 Mistake','badge-mistake'],
-  blunder:['💥 Blunder','badge-blunder'],
+  best:['Best move','badge-best'],
+  good:['Good move','badge-good'],
+  inaccuracy:['Inaccuracy','badge-inaccuracy'],
+  mistake:['Mistake','badge-mistake'],
+  blunder:['Blunder','badge-blunder'],
 };
 
 function buildPositions(rec){
@@ -81,8 +81,8 @@ function coachTextFor(res){
     case 'inaccuracy': return `${san} is playable, but ${best} was stronger. It costs about ${pawns} — small slips like this are where games are won and lost.`;
     case 'mistake': return `Hmm, ${san} lets some ground slip away (${pawns} worse). The engine wanted ${best}.${tip}`;
     case 'blunder': return res.cpLoss>=90000
-      ? `💥 ${san} loses by force — the engine had ${best}. ${tip}`
-      : `💥 Ouch — ${san} is a blunder worth ${pawns}. The engine wanted ${best}.${tip}`;
+      ? `${san} loses by force — the engine had ${best}. ${tip}`
+      : `Ouch — ${san} is a blunder worth ${pawns}. The engine wanted ${best}.${tip}`;
   }
   return '';
 }
@@ -105,7 +105,7 @@ function enterReviewRecord(rec){
   thinking=false;
   orientation = rec.mode=='ai' ? (rec.playerColor||'w') : 'w';
   reviewState={record:rec, ply:rec.moves.length, posList:buildPositions(rec), cache:{}, savedLive};
-  $('coachBadge').textContent='🦉 Coach Knightfall';
+  $('coachBadge').textContent='';
   $('coachBadge').className='coach-badge';
   $('coachMoveLabel').textContent='Game Review';
   $('coachBestBtn').disabled=false;
@@ -171,7 +171,7 @@ function scheduleFullAnalysis(){
     }
     analyzePly(i); i++;
     const done=Object.keys(rs.cache).length;
-    $('coachBadge').textContent=`🦉 Analysing… ${done}/${total}`;
+    $('coachBadge').textContent=`Analysing… ${done}/${total}`;
     setTimeout(step,0);
   })();
 }
@@ -185,7 +185,7 @@ function updateReviewSummary(){
   const opening = typeof openingName=='function' ? openingName(rec.sanList||[]) : '';
   let html=`<strong>${title}</strong> · ${opening} · ${Math.ceil(total/2)} moves`;
   if(typeof fmtTimeName=='function') html+=` · ${fmtTimeName(rec.timeCtrl)}`;
-  if(done<total){ $('reviewSummary').innerHTML=html+`<br><span class="muted">🦉 Coach is analysing every move… ${done}/${total}</span>`; return; }
+  if(done<total){ $('reviewSummary').innerHTML=html+`<br><span class="muted">Coach is analysing every move… ${done}/${total}</span>`; return; }
   const focus=focusColor(rec);
   const sides = focus? [[focus,'You']] : [['w','White'],['b','Black']];
   const parts=sides.map(([col,name])=>{
@@ -215,9 +215,9 @@ function renderReviewMistakes(){
     return;
   }
   const top=items.slice(0,3);
-  el.innerHTML=`<div class="mistakes-head">🔎 Biggest ${focus?'your ':''}mistakes (tap to jump):</div>`+top.map(({i,r})=>{
+  el.innerHTML=`<div class="mistakes-head">🔍 Biggest ${focus?'your ':''}mistakes (tap to jump):</div>`+top.map(({i,r})=>{
     const what = r.cpLoss>=90000?'loses by force':('costs ≈'+(r.cpLoss/100).toFixed(1)+' pawns');
-    return `<button class="mistake-chip" data-ply="${i+1}">Move ${r.moveNumber}${r.mover=='b'?'…':'.'} <strong>${r.san}</strong> — ${what}, wanted ${r.bestSan}</button>`;
+    return `<button class="mistake-chip" data-ply="${i+1}"><i class="dot dot-${r.label}"></i>Move ${r.moveNumber}${r.mover=='b'?'…':'.'} <strong>${r.san}</strong> — ${what}, wanted ${r.bestSan}</button>`;
   }).join('');
   el.querySelectorAll('[data-ply]').forEach(b=>{ b.onclick=()=>goToPly(parseInt(b.dataset.ply)); });
 }
@@ -227,7 +227,7 @@ function renderReviewMoveList(){
   const rec=rs.record;
   let html='';
   for(let n=1;n<=Math.ceil(rec.moves.length/2);n++){
-    html+=`<span class="rv-num">${n}.</span>`;
+    html+=`<div class="rv-row"><span class="rv-num">${n}.</span>`;
     for(const off of [0,1]){
       const i=(n-1)*2+off;
       if(i>=rec.moves.length){ html+='<span class="rv-san empty"></span>'; continue; }
@@ -235,6 +235,7 @@ function renderReviewMoveList(){
       const dot=r?`<i class="dot dot-${r.label}"></i>`:'';
       html+=`<button class="rv-san ${rs.ply==i+1?'cur':''}" data-ply="${i+1}">${dot}${rec.sanList[i]||''}</button>`;
     }
+    html+='</div>';
   }
   el.innerHTML=html;
   el.querySelectorAll('[data-ply]').forEach(b=>{ b.onclick=()=>goToPly(parseInt(b.dataset.ply)); });
@@ -246,7 +247,7 @@ function updateCoachForPly(n){
   $('rvPos').textContent=`${n} / ${rec.moves.length}`;
   if(n==0){
     $('coachMoveLabel').textContent='Starting position';
-    $('coachBadge').textContent='🦉 Coach Knightfall'; $('coachBadge').className='coach-badge';
+    $('coachBadge').textContent=''; $('coachBadge').className='coach-badge';
     $('coachText').textContent= typeof openingName=='function'
       ? `This game opened as the ${openingName(rec.sanList||[])}. Tap ▶ (or press →) to step through it — I'll grade every move and teach as we go.`
       : 'Tap ▶ to step through the game.';
@@ -256,7 +257,7 @@ function updateCoachForPly(n){
   $('coachBestBtn').disabled=false;
   const i=n-1;
   $('coachMoveLabel').textContent=`Move ${Math.floor(i/2)+1}${i%2?'…':'...'} — ${reviewWho(rec,i)} played ${(rec.sanList||[])[i]||''}`;
-  $('coachText').textContent='🦉 Coach is looking at this move…';
+  $('coachText').textContent='Coach is looking at this move…';
   setTimeout(()=>{
     if(!reviewState||reviewState!==rs||rs.ply!==n) return;
     const res=analyzePly(i); if(!res) return;

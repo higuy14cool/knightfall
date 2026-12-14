@@ -111,40 +111,44 @@ button{font-family:inherit;cursor:pointer}
 .pageview{padding:24px 16px 60px}
 body.reviewing .setup,body.reviewing .controls{display:none!important}
 
-/* ---------- review panel ---------- */
+/* ---------- review panel (Chess.com-style coach card) ---------- */
 #reviewBox{background:#262421;border-radius:12px;padding:16px;margin-top:14px}
-.review-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.review-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-weight:700;font-size:16px}
 .review-head h2{margin:0;font-size:20px}
-#reviewSummary{font-size:14px;line-height:1.55;background:#1d1c1a;border-radius:8px;padding:10px 12px;margin-bottom:12px}
+#reviewSummary{font-size:13px;line-height:1.55;color:#cfc9bd;background:#1d1c1a;border-radius:8px;padding:9px 12px;margin:12px 0 2px}
 .coach-card{background:#312e2b;border-radius:10px;padding:14px}
-.coach-avatar{font-size:38px;line-height:1}
-.coach-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
-.coach-name{font-weight:800}
-.coach-badge{background:#81b64c;color:#fff;border-radius:20px;padding:2px 10px;font-size:12px;font-weight:700}
+.coach-top{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.coach-avatar{width:48px;height:48px;flex:none;border-radius:50%;background:#81b64c;color:#fff;font-size:32px;line-height:48px;text-align:center;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+.coach-name{font-weight:800;font-size:16px}
+.coach-badge{display:inline-block;background:#5a564f;color:#fff;border-radius:20px;padding:3px 12px;font-size:12.5px;font-weight:800;margin-bottom:8px}
+.coach-badge:empty{display:none}
 .coach-badge.badge-best{background:#2e9e4f}
 .coach-badge.badge-good{background:#5aa64b}
 .coach-badge.badge-inaccuracy{background:#c9a227;color:#222}
 .coach-badge.badge-mistake{background:#d07a2d}
 .coach-badge.badge-blunder{background:#c0392b}
-#coachMoveLabel{font-weight:700;font-size:15px}
-#coachText{margin:4px 0 10px;line-height:1.5;font-size:14px;color:#e8e2d5}
+#coachMoveLabel{font-weight:600;font-size:14px;color:#e8e2d5}
+#coachText{margin:2px 0 12px;line-height:1.55;font-size:14px;color:#e8e2d5}
+.coach-best-btn{display:block;width:100%;padding:10px!important;font-size:14px!important}
 #coachBestBtn:disabled{opacity:.45;cursor:default}
-.review-nav{display:flex;align-items:center;gap:8px;justify-content:center;margin:14px 0 10px}
-.review-nav button{background:#3d3a37;color:#fff;border:none;border-radius:8px;padding:8px 16px;font-size:16px;cursor:pointer}
+.review-nav{display:flex;align-items:center;gap:8px;justify-content:center;margin:16px 0 12px}
+.review-nav button{flex:1;background:#3d3a37;color:#fff;border:none;border-radius:8px;padding:12px 0!important;font-size:18px!important;cursor:pointer}
 .review-nav button:hover{background:#81b64c}
-#rvPos{font-weight:700;min-width:70px;text-align:center}
-#reviewMoveList{display:flex;flex-wrap:wrap;gap:2px 4px;align-items:center;max-height:190px;overflow-y:auto;background:#1d1c1a;border-radius:8px;padding:10px}
-.rv-num{color:#999;font-size:12px;width:26px;text-align:right;margin-right:2px}
-.rv-san{background:none;border:none;color:#eee;font-size:14px;font-weight:600;padding:3px 8px;border-radius:6px;cursor:pointer;min-width:52px;text-align:left}
+#rvPos{font-weight:800;font-size:20px;min-width:86px;text-align:center;color:#fff}
+#reviewMoveList{max-height:230px;overflow-y:auto;background:#1d1c1a;border-radius:8px;padding:6px 0}
+.rv-row{display:grid;grid-template-columns:44px 1fr 1fr;align-items:center}
+.rv-row:nth-child(even){background:rgba(255,255,255,.03)}
+.rv-num{color:#999;font-size:12.5px;text-align:right;padding-right:8px}
+.rv-san{background:none;border:none;color:#eee;font-size:14.5px;font-weight:600;padding:6px 8px;border-radius:6px;cursor:pointer;text-align:left;min-width:0}
 .rv-san:hover{background:#3d3a37}
 .rv-san.cur{background:#81b64c;color:#fff}
 .rv-san.empty{cursor:default}
-.rv-san .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
+.rv-san .dot,.mistake-chip .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px}
 .dot-best{background:#2ecc71}.dot-good{background:#7bc96f}.dot-inaccuracy{background:#e5c33c}.dot-mistake{background:#e67e22}.dot-blunder{background:#e74c3c}
-#reviewMistakes{margin-top:12px}
-.mistakes-head{font-weight:700;margin-bottom:6px;font-size:14px}
-.mistake-chip{display:block;width:100%;text-align:left;background:#3a2a24;border:1px solid #7a4a3a;color:#f0d9cf;border-radius:8px;padding:8px 12px;margin-bottom:6px;cursor:pointer;font-size:13px}
-.mistake-chip:hover{background:#4a342a}
+#reviewMistakes{margin-top:14px}
+.mistakes-head{font-weight:700;margin-bottom:8px;font-size:14px}
+.mistake-chip{display:block;width:100%;text-align:left;background:#4a2b22;border:1px solid #7a4230;color:#f3ddd2;border-radius:8px;padding:10px 12px;margin-bottom:7px;cursor:pointer;font-size:13.5px;line-height:1.45}
+.mistake-chip:hover{background:#5a3428}
 .mistakes-ok{background:#2b3a24;border-radius:8px;padding:10px 12px;font-size:14px}
 
 /* ---------- history ---------- */

@@ -80,12 +80,16 @@
 
     <div class="hidden" id="reviewBox">
       <div class="review-head"><span>🔍 Game Review</span><button id="reviewExit" class="mini" title="Back to your game">✕ Exit</button></div>
-      <div id="reviewSummary" class="review-summary"></div>
       <div id="coachCard" class="coach-card">
-        <div class="coach-top"><div class="coach-avatar">🦉</div><div><div class="coach-name">Coach Knightfall</div><div id="coachMoveLabel" class="coach-move">—</div></div><span id="coachBadge" class="coach-badge"></span></div>
+        <div class="coach-top">
+          <div class="coach-avatar">♞</div>
+          <div class="coach-who"><div class="coach-name">Coach Knightfall</div><div id="coachMoveLabel" class="coach-move">—</div></div>
+        </div>
+        <div><span id="coachBadge" class="coach-badge"></span></div>
         <p id="coachText" class="coach-text">Pick a move below and I'll talk you through it.</p>
-        <button id="coachBestBtn" class="btn-gray small">💡 Show the best move</button>
+        <button id="coachBestBtn" class="btn-gray small coach-best-btn">💡 Show the best move</button>
       </div>
+      <div id="reviewSummary" class="review-summary"></div>
       <div class="review-nav">
         <button id="rvFirst" class="btn-gray small">⏮</button><button id="rvPrev" class="btn-gray small">◀</button>
         <span id="rvPos" class="rv-pos">0 / 0</span>
