@@ -406,6 +406,10 @@ segWire('diffSeg',b=>{difficulty=b.dataset.diff;});
 segWire('timeSeg',b=>{timeCtrl=parseInt(b.dataset.time);});
 
 function newGame(){
+  // Confirm before discarding a game that's still in progress (no prompt for a fresh board or a finished game).
+  if(sanList.length && !gameOver){
+    if(!confirm(`Start a new game? Your current game (${sanList.length} move${sanList.length==1?'':'s'}) will be lost.`)) return;
+  }
   if(inReview && typeof exitReviewMode=='function') exitReviewMode(true);
   game=new Chess(); snapshots=[]; sanList=[]; moveCoords=[]; selected=-1; legalForSel=[]; lastMove=null; hintMove=null;
   gameOver=false; thinking=false; clockStarted=false; promoPending=null;
