@@ -3,6 +3,13 @@ const $=id=>document.getElementById(id);
 // NOTE: pawn glyph carries U+FE0E (text presentation) — iOS/iPadOS otherwise renders ♟
 // from its colour emoji font, which ignores CSS colour and makes white pawns black.
 const GLYPH={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟︎'};
+// Outline ("hollow") glyphs used for white pieces when the Outline piece style is selected in Settings.
+const GLYPH_W={k:'♔',q:'♕',r:'♖',b:'♗',n:'♘',p:'♙'};
+function glyphFor(col,t){
+  const outline = typeof loadSettings=='function' && loadSettings().pieces=='outline';
+  return (col=='w' && outline)? GLYPH_W[t] : GLYPH[t];
+}
+function escHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 const MATVAL={p:1,n:3,b:3,r:5,q:9,k:0};
 let game=new Chess();
 let snapshots=[]; // deep states before each move
@@ -84,12 +91,13 @@ function fmtClock(sec){
 function playerHTML(col,top){
   const {capBy,diffW,diffB}=capturedLists();
   const captured = col=='w'? capBy.w : capBy.b;
-  const capHtml=captured.map(p=>`<span class="${p.col=='w'?'cw':'cb'}">${GLYPH[p.t]}</span>`).join('');
+  const capHtml=captured.map(p=>`<span class="${p.col=='w'?'cw':'cb'}">${glyphFor(p.col,p.t)}</span>`).join('');
   const diff = col=='w'? diffW : diffB;
   let name,sub,icon;
   if(mode=='ai'){
     const isAI = col!=playerColor;
-    name= isAI? 'Musty' : 'You';
+    const myName = typeof loadSettings=='function'? loadSettings().name.trim() : '';
+    name= isAI? 'Musty' : (myName? escHtml(myName) : 'You');
     sub= isAI? ({easy:'Easy · ~600',medium:'Medium · ~1100',hard:'Hard · ~1600'}[difficulty]) : ((playerColor=='w'?'White':'Black')+' · ⭐ '+(typeof loadRating=='function'?loadRating().rating:800));
     icon= isAI? '♞':'😎';
   } else {
@@ -129,7 +137,7 @@ function renderBoard(){
     const p=game.board[sq];
     if(p){
       const el=document.createElement('span');
-      el.className='piece '+p.col; el.textContent=GLYPH[p.t]; el.dataset.sq=sq;
+      el.className='piece '+p.col; el.textContent=glyphFor(p.col,p.t); el.dataset.sq=sq;
       div.appendChild(el);
     }
     if(legalTos.has(sq)){
@@ -241,7 +249,7 @@ function showPromo(col){
   const wrap=document.createElement('div'); wrap.className='promo-pieces';
   for(const t of ['q','r','b','n']){
     const b=document.createElement('button');
-    b.innerHTML=`<span class="piece ${col}" style="font-size:56px;pointer-events:none">${GLYPH[t]}</span>`;
+    b.innerHTML=`<span class="piece ${col}" style="font-size:56px;pointer-events:none">${glyphFor(col,t)}</span>`;
     b.onclick=()=>{
       const m=promoPending.cands.find(x=>x.promotion==t);
       modal.classList.add('hidden'); promoPending=null;
@@ -333,7 +341,7 @@ $('board').addEventListener('pointermove',e=>{
   let ghost=document.getElementById('dragGhost');
   if(!ghost){
     const p=game.board[drag.from]; if(!p) return;
-    ghost=document.createElement('span'); ghost.id='dragGhost'; ghost.className='piece dragging '+p.col; ghost.textContent=GLYPH[p.t];
+    ghost=document.createElement('span'); ghost.id='dragGhost'; ghost.className='piece dragging '+p.col; ghost.textContent=glyphFor(p.col,p.t);
     document.body.appendChild(ghost);
     const src=document.querySelector(`.piece[data-sq="${drag.from}"]`); if(src) src.style.opacity='0.25';
   }
@@ -457,9 +465,11 @@ function showView(name){
   $('viewPlay').classList.toggle('hidden',name!='play');
   $('viewLearn').classList.toggle('hidden',name!='learn');
   $('viewHistory').classList.toggle('hidden',name!='history');
+  const vsEl=$('viewSettings'); if(vsEl) vsEl.classList.toggle('hidden',name!='settings');
   document.querySelectorAll('.navbtn[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab==name));
   if(name=='history' && typeof refreshHistory=='function') refreshHistory();
   if(name=='learn' && typeof refreshLearn=='function') refreshLearn();
+  if(name=='settings' && typeof refreshSettings=='function') refreshSettings();
   if(name=='play') renderBoard();
   window.scrollTo({top:0});
 }
@@ -467,6 +477,7 @@ document.querySelectorAll('.navbtn[data-tab]').forEach(b=>{ b.onclick=()=>showVi
 const sidePlayEl=$('sidePlay'); if(sidePlayEl) sidePlayEl.onclick=()=>showView('play');
 const sideLearnEl=$('sideLearn'); if(sideLearnEl) sideLearnEl.onclick=()=>showView('learn');
 const sideHistEl=$('sideHistory'); if(sideHistEl) sideHistEl.onclick=()=>showView('history');
+const sideSetEl=$('sideSettings'); if(sideSetEl) sideSetEl.onclick=()=>showView('settings');
 window.addEventListener('resize',()=>renderBoard());
 
 // keyboard: u undo, f flip, n new
