@@ -52,10 +52,8 @@ function unsaveCurrentGame(){
   }
   currentSavedId=null;
 }
-function deleteRecord(id){
-  storeHistory(loadHistory().filter(r=>r.id!=id));
-  if(currentSavedId==id) currentSavedId=null;
-}
+// NOTE: finished games are never deleted — there is intentionally no delete function,
+// so wins, losses, draws and the rating can never be reset.
 function resultOf(rec){
   if(rec.winner==null) return 'draw';
   if(rec.mode=='2p') return rec.winner=='w'?'white':'black';
@@ -119,7 +117,7 @@ function historyStatsHTML(records){
   let tw=0,tb=0,td=0;
   for(const r of tp){ const x=resultOf(r); if(x=='white')tw++; else if(x=='black')tb++; else td++; }
   const myRating=loadRating();
-  const ratingHelp=`<div class="rating-help">⭐ <b>About your rating:</b> everyone starts at <b>800</b>. After each finished game vs Musty it updates using the standard Elo formula — beat a stronger Musty (Hard ~1600) to gain the most points, a draw against him gains a little, and losing to Easy Musty (~600) costs the most. Your rating also shows in your player bar on the Play screen and on the game-over screen ("⭐ 800 → 770 (−30)"). It's saved on this device only — an estimate for tracking your progress vs Musty, not an official FIDE/USCF rating. Clearing all history resets it to 800.</div>`;
+  const ratingHelp=`<div class="rating-help">⭐ <b>About your rating:</b> everyone starts at <b>800</b>. After each finished game vs Musty it updates using the standard Elo formula — beat a stronger Musty (Hard ~1600) to gain the most points, a draw against him gains a little, and losing to Easy Musty (~600) costs the most. Your rating also shows in your player bar on the Play screen and on the game-over screen ("⭐ 800 → 770 (−30)"). It's saved on this device only — an estimate for tracking your progress vs Musty, not an official FIDE/USCF rating. Your history is kept forever and cannot be deleted, so this rating only changes as you play.</div>`;
   return ratingHelp+`<div class="stat-cards">
     <div class="stat-card"><div class="stat-num">⭐ ${myRating.rating}</div><div class="stat-label">Your rating vs Musty<br><span class="muted">${myRating.games} rated game${myRating.games==1?'':'s'}</span></div></div>
     <div class="stat-card"><div class="stat-num">${w}</div><div class="stat-label">✅ Wins vs Musty</div></div>
@@ -142,7 +140,7 @@ function refreshHistory(){
   const clearBtn=document.getElementById('clearHistoryBtn');
   if(!statsEl||!listEl) return;
   statsEl.innerHTML=historyStatsHTML(records);
-  clearBtn.style.display= records.length? '' : 'none';
+  if(clearBtn) clearBtn.style.display='none'; // history can never be deleted
   if(!records.length){
     listEl.innerHTML=`<div class="empty-history">♞<br>No finished games yet.<br><span>Play a game, and it will be saved here automatically — wins, losses, draws and all.</span><br><button class="btn-green" onclick="showView('play')">▶ Play a game</button></div>`;
     return;
@@ -159,19 +157,14 @@ function refreshHistory(){
         <div class="hist-sub">${modeTxt} · ${fmtTimeName(rec.timeCtrl)} · ${reasonTxt}${typeof rec.ratingAfter=='number'?` · ⭐ ${rec.ratingAfter} (${rec.ratingDelta>=0?'+':''}${rec.ratingDelta})`:''} · ${fmtDate(rec.date)}</div>
       </div>
       <button class="btn-green small" data-review="${rec.id}">🔍 Review</button>
-      <button class="btn-gray small" data-delete="${rec.id}" title="Delete this record">🗑</button>
     </div>`;
   }).join('');
   listEl.querySelectorAll('[data-review]').forEach(b=>{ b.onclick=()=>{
     const rec=loadHistory().find(r=>r.id==b.dataset.review);
     if(rec && typeof enterReviewRecord=='function'){ showView('play'); enterReviewRecord(rec); }
   };});
-  listEl.querySelectorAll('[data-delete]').forEach(b=>{ b.onclick=async ()=>{
-    if(typeof askConfirm=='function' && await askConfirm('This game will be removed from your history. This cannot be undone.',{title:'Delete this game?',confirmLabel:'Delete',danger:true})){ deleteRecord(b.dataset.delete); refreshHistory(); }
-  };});
 }
 function wireHistory(){
-  const btn=document.getElementById('clearHistoryBtn');
-  if(btn) btn.onclick=async ()=>{ if(typeof askConfirm=='function' && await askConfirm('Delete ALL games from your history and reset your rating to 800? This cannot be undone.',{title:'Delete everything?',confirmLabel:'Delete all',danger:true})){ storeHistory([]); currentSavedId=null; try{localStorage.removeItem(RATING_KEY);}catch(e){} lastRatingChange=null; refreshHistory(); } };
+  // Deliberately empty: there is no way to delete history, by design.
 }
 wireHistory();

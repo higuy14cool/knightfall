@@ -2,7 +2,7 @@
 // Settings: player name, website theme, board material, piece material.
 // Saved on this device (localStorage). Applied via body[data-theme|data-board|data-pieces] + glyphFor().
 const SETT_KEY='knightfall-settings-v1';
-const SETT_DEFAULTS={name:'',theme:'green',board:'green',pieces:'classic',sound:true};
+const SETT_DEFAULTS={name:'',theme:'green',board:'green',pieces:'classic',sound:true,voice:'man',explain:'simple'};
 
 function loadSettings(){
   try{
@@ -50,6 +50,7 @@ function setSetting(key,val){
   if(typeof renderPlayers=='function') renderPlayers();
   refreshSettings();
   if(key=='sound' && val===true && typeof playSound=='function') setTimeout(()=>playSound('move'),30); // a little preview "click"
+  if(key=='explain' && typeof inReview!='undefined' && inReview && typeof updateCoachForPly=='function' && typeof reviewState!='undefined' && reviewState) updateCoachForPly(reviewState.ply);
 }
 
 function refreshSettings(){
@@ -100,8 +101,35 @@ function refreshSettings(){
       </div>
     </div>
     <div class="set-card">
+      <h2>🎙 Coach Musty's voice</h2>
+      <p class="set-hint">Who speaks the review out loud when you choose “Coach Musty narrates”. The speed of the voice is right in the review panel, under the Narrate button. Uses the voices built into your device.</p>
+      <div class="opt-grid">
+        <button class="opt-btn ${s.voice=='man'?'sel':''}" data-set-voice="man">
+          <span class="theme-prev" style="background:#312e2b;font-size:22px;display:grid;place-items:center">👨</span>
+          <b>Man's voice</b><small>Coach Musty speaks as a man (default)</small></button>
+        <button class="opt-btn ${s.voice=='woman'?'sel':''}" data-set-voice="woman">
+          <span class="theme-prev" style="background:#312e2b;font-size:22px;display:grid;place-items:center">👩</span>
+          <b>Woman's voice</b><small>A woman's voice reads the review</small></button>
+        <button class="opt-btn ${s.voice=='any'?'sel':''}" data-set-voice="any">
+          <span class="theme-prev" style="background:#312e2b;font-size:22px;display:grid;place-items:center">🎙️</span>
+          <b>Any voice</b><small>Your device's normal speaking voice</small></button>
+      </div>
+    </div>
+    <div class="set-card">
+      <h2>💬 Review explanations</h2>
+      <p class="set-hint">How Coach Musty writes (and says) moves during a review.</p>
+      <div class="opt-grid">
+        <button class="opt-btn ${s.explain=='simple'?'sel':''}" data-set-explain="simple">
+          <span class="theme-prev" style="background:#312e2b;font-size:15px;display:grid;place-items:center;font-weight:700">♞ c6</span>
+          <b>Simple words</b><small>Says “knight at c6” and “king at c5”</small></button>
+        <button class="opt-btn ${s.explain=='complicated'?'sel':''}" data-set-explain="complicated">
+          <span class="theme-prev" style="background:#312e2b;font-size:15px;display:grid;place-items:center;font-weight:700">Nc6</span>
+          <b>Chess notation</b><small>Says “Nc6” and “Kc5”, like chess books</small></button>
+      </div>
+    </div>
+    <div class="set-card">
       <h2>↺ Start over</h2>
-      <p class="set-hint">Back to Classic Green everywhere, sound on, with no name set.</p>
+      <p class="set-hint">Back to Classic Green everywhere, sound on, a man's voice, simple words, with no name set.</p>
       <button class="btn-gray" id="setReset">Reset all settings</button>
     </div>`;
   const nameInput=document.getElementById('setName');
@@ -115,8 +143,10 @@ function refreshSettings(){
   root.querySelectorAll('[data-set-board]').forEach(b=>b.onclick=()=>setSetting('board',b.dataset.setBoard));
   root.querySelectorAll('[data-set-pieces]').forEach(b=>b.onclick=()=>setSetting('pieces',b.dataset.setPieces));
   root.querySelectorAll('[data-set-sound]').forEach(b=>b.onclick=()=>setSetting('sound', b.dataset.setSound=='on'));
+  root.querySelectorAll('[data-set-voice]').forEach(b=>b.onclick=()=>setSetting('voice', b.dataset.setVoice));
+  root.querySelectorAll('[data-set-explain]').forEach(b=>b.onclick=()=>setSetting('explain', b.dataset.setExplain));
   document.getElementById('setReset').onclick=async ()=>{
-    if(typeof askConfirm=='function' && !await askConfirm('Your name, website theme, board, pieces and sound will go back to the defaults.',{title:'Reset all settings?',confirmLabel:'Reset',danger:true})) return;
+    if(typeof askConfirm=='function' && !await askConfirm('Your name, website theme, board, pieces, sound, coach voice and explanations will go back to the defaults.',{title:'Reset all settings?',confirmLabel:'Reset',danger:true})) return;
     saveSettings(Object.assign({},SETT_DEFAULTS));
     applySettings();
     if(typeof renderBoard=='function') renderBoard();

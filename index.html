@@ -85,6 +85,9 @@
         <button id="rvNext" class="btn-gray small">▶</button><button id="rvLast" class="btn-gray small">⏭</button>
       </div>
       <button id="rvNarrateBtn" class="btn-gray small rv-narrate-btn">🎙 Narrate with Coach Musty</button>
+      <div class="rv-speed" id="rvSpeedRow"><span>🎙 Voice speed:</span>
+        <button data-rv-speed="0.5">0.5×</button><button data-rv-speed="0.75">0.75×</button><button data-rv-speed="1" class="on">1×</button><button data-rv-speed="2">2×</button><button data-rv-speed="3">3×</button>
+      </div>
       <div id="reviewMoveList" class="review-movelist"></div>
       <div id="reviewMistakes" class="review-mistakes"></div>
     </div>
@@ -124,7 +127,7 @@
     <h1 class="page-title">📚 My History</h1>
     <p class="page-sub">Every finished game is saved on this device. Check your record, then open any game to review it move by move with your coach.</p>
     <div id="historyStats"></div>
-    <div class="history-head"><h2>Past games</h2><button id="clearHistoryBtn" class="btn-gray small">🗑 Clear all history</button></div>
+    <div class="history-head"><h2>Past games</h2><span class="muted hist-keep-note">🔒 Games are kept forever — they can never be deleted, so your wins, losses and draws always add up.</span></div>
     <div id="historyList"></div>
   </div>
 </section>

@@ -63,7 +63,9 @@ function analyzePly(i){
 }
 function coachTextFor(res){
   // Very simple words. Always say WHO moved, WHAT piece, and WHAT the mistake was.
-  const who=res.who, san=res.san, best=res.bestSan;
+  // Moves are written as the user chose in Settings: "knight at c6" (simple) or "Nc6" (chess notation).
+  const who=res.who;
+  const san=moveWords(res.san), best=moveWords(res.bestSan);
   const piece=PIECE_NAME[res.pieceType]||'piece';
   const your = who=='You' ? 'your' : who+"'s";
   const byWho = who=='You' ? 'you' : who;
@@ -95,28 +97,71 @@ function coachTextFor(res){
   return '';
 }
 function reviewWhoFrom(res){ return res.mover=='w'?'Black':'White'; }
+// Simple words vs chess notation, from Settings → Review explanations.
+function explainMode(){ try{ return loadSettings().explain=='complicated' ? 'complicated' : 'simple'; }catch(e){ return 'simple'; } }
+function sanToWords(san){
+  // "Nc6" -> "knight at c6", "Kc5" -> "king at c5", "exd5" -> "pawn takes at d5", "e8=Q" -> "pawn at e8 and becomes a queen"
+  let s=String(san||'').replace(/[+#]$/,'');
+  if(/^O-O-O/.test(s)) return 'castling queenside';
+  if(/^O-O/.test(s)) return 'castling kingside';
+  let promo='';
+  const pi=s.indexOf('='); if(pi>=0){ promo=' and becomes a '+PIECE_NAME[String(s[pi+1]).toLowerCase()]; s=s.slice(0,pi); }
+  const dest=s.slice(-2);
+  const capture=s.indexOf('x')>=0;
+  const first=s[0];
+  const pieceName= first=='K'?'king' : first=='Q'?'queen' : first=='R'?'rook' : first=='B'?'bishop' : first=='N'?'knight' : 'pawn';
+  return pieceName+(capture?' takes at ':' at ')+dest+promo;
+}
+function moveWords(san){ return explainMode()=='complicated' ? san : sanToWords(san); }
 
 // ---------- Coach Musty narration: speaks each move + auto-advances the slideshow ----------
-const narrate={on:false,token:0,timer:null};
+const narrate={on:false,token:0,timer:null,speed:1,ply:0};
 function cleanForSpeech(t){
   return (t||'').replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F\u2728\u2699]/gu,'')
     .replace(/≈/g,'about ').replace(/#/g,' checkmate').replace(/\+/g,' check')
     .replace(/…|\.\.\./g,' ').replace(/\s+/g,' ').trim();
 }
+function pickReviewVoice(){
+  // Settings → Coach Musty's voice: a man (default), a woman, or any device voice.
+  let pref='man'; try{ pref=loadSettings().voice||'man'; }catch(e){}
+  const voices=speechSynthesis.getVoices().filter(v=>/^en[-_]/i.test(v.lang||''));
+  if(!voices.length) return null;
+  if(pref=='any') return voices[0];
+  const maleHints=['david','daniel','fred','alex','thomas','arthur','brian','christopher','eric','guy','ryan','davis','mark','james','george','male','man'];
+  const femaleHints=['sara','samantha','zira','kate','serena','fiona','veena','karen','moira','tessa','allison','ava','jenny','aria','female','woman','lady'];
+  const name=v=>(v.name||'').toLowerCase();
+  if(pref=='man'){
+    return voices.find(v=>maleHints.some(h=>name(v).includes(h)))
+        || voices.find(v=>!femaleHints.some(h=>name(v).includes(h)))
+        || voices[0];
+  }
+  return voices.find(v=>femaleHints.some(h=>name(v).includes(h))) || voices[0];
+}
 function speakText(text,done){
   if(!text){ done(); return; }
-  if(!('speechSynthesis' in window)){ setTimeout(done,1400); return; } // no voice available: slideshow still advances
+  if(!('speechSynthesis' in window)){ setTimeout(done,1400/narrate.speed); return; } // no voice available: slideshow still advances
   try{
     const u=new SpeechSynthesisUtterance(text);
-    const v=speechSynthesis.getVoices().find(v=>/^en[-_]/i.test(v.lang||''));
+    const v=pickReviewVoice();
     if(v) u.voice=v;
-    u.rate=1.0; u.pitch=0.9;
+    u.rate=narrate.speed; // 0.5×–3× from the review-panel speed buttons
+    u.pitch=0.85;
     let fired=false; const fin=()=>{ if(fired) return; fired=true; done(); };
     u.onend=fin; u.onerror=fin;
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
-    setTimeout(fin,15000); // safety: never stall the slideshow if onend never fires
-  }catch(e){ setTimeout(done,1000); }
+    setTimeout(fin,20000/narrate.speed); // safety: never stall the slideshow if onend never fires
+  }catch(e){ setTimeout(done,1000/narrate.speed); }
+}
+function setNarrateSpeed(sp,btn){
+  narrate.speed=sp;
+  document.querySelectorAll('[data-rv-speed]').forEach(b=>b.classList.toggle('on', parseFloat(b.dataset.rvSpeed)==sp));
+  if(narrate.on){ // restart the current sentence at the new speed so it takes effect right away
+    const token=narrate.token; narrate.token++;
+    clearTimeout(narrate.timer);
+    try{ speechSynthesis.cancel(); }catch(e){}
+    narrateStep(narrate.token, narrate.ply);
+  }
 }
 function updateNarrateBtn(){
   const b=$('rvNarrateBtn'); if(!b) return;
@@ -133,6 +178,7 @@ function userGoToPly(n){ if(narrate.on) stopNarration(); goToPly(n); } // steppi
 function narrateStep(token,n){
   const rs=reviewState; if(!rs||!narrate.on||token!==narrate.token) return;
   const total=rs.record.moves.length;
+  narrate.ply=n;
   goToPly(n);
   narrate.timer=setTimeout(()=>{
     if(!reviewState||!narrate.on||token!==narrate.token) return;
@@ -142,9 +188,9 @@ function narrateStep(token,n){
         if(!narrate.on||token!==narrate.token) return;
         if(n>=total){ stopNarration(); toast('🎉 Review finished — tap ▶ to go through it again yourself'); return; }
         narrateStep(token,n+1);
-      },650);
+      },650/narrate.speed);
     });
-  },380); // give updateCoachForPly a moment to fill in the coach card
+  },380/narrate.speed); // give updateCoachForPly a moment to fill in the coach card
 }
 function startNarration(){
   if(!reviewState) return;
@@ -348,7 +394,8 @@ $('rvFirst').onclick=()=>userGoToPly(0);
 $('rvLast').onclick=()=>{ if(reviewState) userGoToPly(reviewState.record.moves.length); };
 $('rvPrev').onclick=()=>{ if(reviewState) userGoToPly(reviewState.ply-1); };
 $('rvNext').onclick=()=>{ if(reviewState) userGoToPly(reviewState.ply+1); };
-$('rvNarrateBtn').onclick=()=>{ narrate.on ? stopNarration() : startNarration(); };
+  $('rvNarrateBtn').onclick=()=>{ narrate.on ? stopNarration() : startNarration(); };
+  document.querySelectorAll('[data-rv-speed]').forEach(b=>{ b.onclick=()=>setNarrateSpeed(parseFloat(b.dataset.rvSpeed),b); });
 $('rvModeNarrate').onclick=()=>{ $('reviewModeModal').classList.add('hidden'); startNarration(); };
 $('rvModeManual').onclick=()=>{ $('reviewModeModal').classList.add('hidden'); };
 $('reviewModeModal').addEventListener('click',e=>{ if(e.target==$('reviewModeModal')) $('reviewModeModal').classList.add('hidden'); }); // backdrop tap = manual, no voice
@@ -363,7 +410,7 @@ $('coachBestBtn').onclick=()=>{
   hintMove=res.bestMove;
   renderBoard();
   const base=coachTextFor(res);
-  $('coachText').textContent=base+`  The best move was ${res.bestSan}. The arrow shows it.`;
+  $('coachText').textContent=base+`  The best move was ${moveWords(res.bestSan)}. The arrow shows it.`;
 };
 document.addEventListener('keydown',e=>{
   if(!inReview) return;
