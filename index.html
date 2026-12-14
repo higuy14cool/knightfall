@@ -84,6 +84,7 @@
         <span id="rvPos" class="rv-pos">0 / 0</span>
         <button id="rvNext" class="btn-gray small">▶</button><button id="rvLast" class="btn-gray small">⏭</button>
       </div>
+      <button id="rvNarrateBtn" class="btn-gray small rv-narrate-btn">🎙 Narrate with Coach Musty</button>
       <div id="reviewMoveList" class="review-movelist"></div>
       <div id="reviewMistakes" class="review-mistakes"></div>
     </div>
@@ -168,6 +169,17 @@
     <div class="confirm-btns">
       <button id="confirmCancel" class="btn-gray">Cancel</button>
       <button id="confirmOk" class="btn-green">OK</button>
+    </div>
+  </div>
+</div>
+
+<div id="reviewModeModal" class="modal hidden">
+  <div class="modal-card confirm-card">
+    <h2>🎙 Review analysed!</h2>
+    <p>Every move is graded. How would you like to go through the game?</p>
+    <div class="review-mode-btns">
+      <button id="rvModeNarrate" class="btn-green big">🎙 Coach Musty narrates<small>Speaks each move out loud &amp; plays a slideshow</small></button>
+      <button id="rvModeManual" class="btn-gray big">✋ I'll control it<small>No voice — step through it yourself</small></button>
     </div>
   </div>
 </div>

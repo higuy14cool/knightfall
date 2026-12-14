@@ -88,9 +88,74 @@ function coachTextFor(res){
 }
 function reviewWhoFrom(res){ return res.mover=='w'?'Black':'White'; }
 
+// ---------- Coach Musty narration: speaks each move + auto-advances the slideshow ----------
+const narrate={on:false,token:0,timer:null};
+function cleanForSpeech(t){
+  return (t||'').replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F\u2728\u2699]/gu,'')
+    .replace(/≈/g,'about ').replace(/#/g,' checkmate').replace(/\+/g,' check')
+    .replace(/…|\.\.\./g,' ').replace(/\s+/g,' ').trim();
+}
+function speakText(text,done){
+  if(!text){ done(); return; }
+  if(!('speechSynthesis' in window)){ setTimeout(done,1400); return; } // no voice available: slideshow still advances
+  try{
+    const u=new SpeechSynthesisUtterance(text);
+    const v=speechSynthesis.getVoices().find(v=>/^en[-_]/i.test(v.lang||''));
+    if(v) u.voice=v;
+    u.rate=1.0; u.pitch=0.9;
+    let fired=false; const fin=()=>{ if(fired) return; fired=true; done(); };
+    u.onend=fin; u.onerror=fin;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+    setTimeout(fin,15000); // safety: never stall the slideshow if onend never fires
+  }catch(e){ setTimeout(done,1000); }
+}
+function updateNarrateBtn(){
+  const b=$('rvNarrateBtn'); if(!b) return;
+  b.textContent=narrate.on?'⏹ Stop narration':'🎙 Narrate with Coach Musty';
+  b.classList.toggle('playing',narrate.on);
+}
+function stopNarration(){
+  narrate.on=false; narrate.token++;
+  clearTimeout(narrate.timer);
+  try{ if('speechSynthesis' in window) speechSynthesis.cancel(); }catch(e){}
+  updateNarrateBtn();
+}
+function userGoToPly(n){ if(narrate.on) stopNarration(); goToPly(n); } // stepping yourself takes over from the slideshow
+function narrateStep(token,n){
+  const rs=reviewState; if(!rs||!narrate.on||token!==narrate.token) return;
+  const total=rs.record.moves.length;
+  goToPly(n);
+  narrate.timer=setTimeout(()=>{
+    if(!reviewState||!narrate.on||token!==narrate.token) return;
+    speakText(cleanForSpeech(($('coachText')||{}).textContent||''),()=>{
+      if(!reviewState||!narrate.on||token!==narrate.token) return;
+      narrate.timer=setTimeout(()=>{
+        if(!narrate.on||token!==narrate.token) return;
+        if(n>=total){ stopNarration(); toast('🎉 Review finished — tap ▶ to go through it again yourself'); return; }
+        narrateStep(token,n+1);
+      },650);
+    });
+  },380); // give updateCoachForPly a moment to fill in the coach card
+}
+function startNarration(){
+  if(!reviewState) return;
+  stopNarration();
+  narrate.on=true; narrate.token++; updateNarrateBtn();
+  const rb=$('reviewBox'); if(rb) rb.scrollIntoView({block:'start'});
+  narrateStep(narrate.token,0);
+}
+function maybeAskReviewMode(rs){
+  if(!rs || reviewState!==rs || rs.askedMode) return;
+  rs.askedMode=true;
+  $('reviewModeModal').classList.remove('hidden');
+}
+
+
 function enterReviewRecord(rec){
   if(!rec || !rec.moves || !rec.moves.length){ toast('This game has no moves to review'); return; }
   if(inReview && typeof exitReviewMode=='function') exitReviewMode(true);
+  stopNarration();
   const savedLive={
     snap: snapshot(), sanList: sanList.slice(),
     moveCoords: moveCoords.map(m=>({...m})),
@@ -129,6 +194,7 @@ function enterLiveReview(){
 }
 function exitReviewMode(skipRestore){
   if(!inReview) return;
+  stopNarration();
   inReview=false;
   document.body.classList.remove('reviewing');
   $('reviewBox').classList.add('hidden');
@@ -168,6 +234,7 @@ function scheduleFullAnalysis(){
       renderReviewMoveList();
       const cur=rs.ply; // refresh current coach card now that data is ready
       updateCoachForPly(cur);
+      maybeAskReviewMode(rs); // analysis done → ask: narrated slideshow, or manual control?
       return;
     }
     analyzePly(i); i++;
@@ -220,7 +287,7 @@ function renderReviewMistakes(){
     const what = r.cpLoss>=90000?'loses by force':('costs ≈'+(r.cpLoss/100).toFixed(1)+' pawns');
     return `<button class="mistake-chip" data-ply="${i+1}"><i class="dot dot-${r.label}"></i>Move ${r.moveNumber}${r.mover=='b'?'…':'.'} <strong>${r.san}</strong> — ${what}, wanted ${r.bestSan}</button>`;
   }).join('');
-  el.querySelectorAll('[data-ply]').forEach(b=>{ b.onclick=()=>goToPly(parseInt(b.dataset.ply)); });
+  el.querySelectorAll('[data-ply]').forEach(b=>{ b.onclick=()=>userGoToPly(parseInt(b.dataset.ply)); });
 }
 function renderReviewMoveList(){
   const el=$('reviewMoveList'); if(!el) return;
@@ -239,7 +306,7 @@ function renderReviewMoveList(){
     html+='</div>';
   }
   el.innerHTML=html;
-  el.querySelectorAll('[data-ply]').forEach(b=>{ b.onclick=()=>goToPly(parseInt(b.dataset.ply)); });
+  el.querySelectorAll('[data-ply]').forEach(b=>{ b.onclick=()=>userGoToPly(parseInt(b.dataset.ply)); });
   const cur=el.querySelector('.cur'); if(cur) cur.scrollIntoView({block:'nearest'});
 }
 function updateCoachForPly(n){
@@ -269,12 +336,17 @@ function updateCoachForPly(n){
   },30);
 }
 // wire buttons (app.js has already loaded, so $ is available)
-$('rvFirst').onclick=()=>goToPly(0);
-$('rvLast').onclick=()=>{ if(reviewState) goToPly(reviewState.record.moves.length); };
-$('rvPrev').onclick=()=>{ if(reviewState) goToPly(reviewState.ply-1); };
-$('rvNext').onclick=()=>{ if(reviewState) goToPly(reviewState.ply+1); };
+$('rvFirst').onclick=()=>userGoToPly(0);
+$('rvLast').onclick=()=>{ if(reviewState) userGoToPly(reviewState.record.moves.length); };
+$('rvPrev').onclick=()=>{ if(reviewState) userGoToPly(reviewState.ply-1); };
+$('rvNext').onclick=()=>{ if(reviewState) userGoToPly(reviewState.ply+1); };
+$('rvNarrateBtn').onclick=()=>{ narrate.on ? stopNarration() : startNarration(); };
+$('rvModeNarrate').onclick=()=>{ $('reviewModeModal').classList.add('hidden'); startNarration(); };
+$('rvModeManual').onclick=()=>{ $('reviewModeModal').classList.add('hidden'); };
+$('reviewModeModal').addEventListener('click',e=>{ if(e.target==$('reviewModeModal')) $('reviewModeModal').classList.add('hidden'); }); // backdrop tap = manual, no voice
 $('reviewExit').onclick=()=>exitReviewMode();
 $('coachBestBtn').onclick=()=>{
+  if(narrate.on) stopNarration();
   const rs=reviewState; if(!rs||rs.ply==0) return;
   const i=rs.ply-1;
   const res=analyzePly(i); if(!res) return;
@@ -287,9 +359,9 @@ $('coachBestBtn').onclick=()=>{
 };
 document.addEventListener('keydown',e=>{
   if(!inReview) return;
-  if(e.key=='ArrowRight'){ goToPly(reviewState.ply+1); e.preventDefault(); }
-  else if(e.key=='ArrowLeft'){ goToPly(reviewState.ply-1); e.preventDefault(); }
-  else if(e.key=='Home'){ goToPly(0); }
-  else if(e.key=='End'){ goToPly(reviewState.record.moves.length); }
+  if(e.key=='ArrowRight'){ userGoToPly(reviewState.ply+1); e.preventDefault(); }
+  else if(e.key=='ArrowLeft'){ userGoToPly(reviewState.ply-1); e.preventDefault(); }
+  else if(e.key=='Home'){ userGoToPly(0); }
+  else if(e.key=='End'){ userGoToPly(reviewState.record.moves.length); }
   else if(e.key=='Escape'){ exitReviewMode(); }
 });
