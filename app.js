@@ -88,7 +88,7 @@ function playerHTML(col,top){
   if(mode=='ai'){
     const isAI = col!=playerColor;
     name= isAI? 'Musty' : 'You';
-    sub= isAI? ({easy:'Easy · friendly bot',medium:'Medium · ~1200',hard:'Hard · ~1800'}[difficulty]) : (playerColor=='w'?'White':'Black');
+    sub= isAI? ({easy:'Easy · ~600',medium:'Medium · ~1100',hard:'Hard · ~1600'}[difficulty]) : ((playerColor=='w'?'White':'Black')+' · ⭐ '+(typeof loadRating=='function'?loadRating().rating:800));
     icon= isAI? '♞':'😎';
   } else {
     name= col=='w'?'White':'Black'; sub='Player '+(col=='w'?'1':'2')+' · local'; icon= col=='w'?'♔':'♚';
@@ -266,9 +266,14 @@ function endGame(winner,reason){
   else { title='Draw'; sub=reason; }
   $('goTitle').textContent=title; $('goSub').textContent=sub;
   $('gameOver').classList.remove('hidden');
+  if(typeof lastRatingChange!='undefined') lastRatingChange=null;
   // Save this finished game to History (history.js), if there was any play.
   if(typeof recordFinishedGame=='function' && sanList.length>=1){
     try{ recordFinishedGame({winner,reason,mode,playerColor: mode=='ai'?playerColor:null,difficulty: mode=='ai'?difficulty:null,timeCtrl,sanList:sanList.slice(),moves:moveCoords.map(m=>({...m}))}); }catch(e){}
+  }
+  if(mode=='ai' && typeof lastRatingChange!='undefined' && lastRatingChange){
+    const rc=lastRatingChange;
+    $('goSub').textContent=sub+`  ·  ⭐ ${rc.before} → ${rc.after} (${rc.delta>=0?'+':''}${rc.delta})`;
   }
   playSound('end'); renderAll();
   // renderAll calls renderStatus which reads goTitle - fine

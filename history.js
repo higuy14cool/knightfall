@@ -10,16 +10,46 @@ function loadHistory(){
 function storeHistory(arr){
   try{ localStorage.setItem(HIST_KEY,JSON.stringify(arr)); }catch(e){}
 }
+// ---------- your Elo rating vs Musty (estimated, stored on this device) ----------
+const RATING_KEY='knightfall-rating-v1';
+const MUSTY_RATING={easy:600,medium:1100,hard:1600};
+let lastRatingChange=null; // {before,after,delta,opp,difficulty} of the just-finished game
+function loadRating(){
+  try{ const r=JSON.parse(localStorage.getItem(RATING_KEY)); if(r && typeof r.rating=='number') return {rating:r.rating,games:r.games||0}; }catch(e){}
+  return {rating:800,games:0};
+}
+function storeRating(r){ try{ localStorage.setItem(RATING_KEY,JSON.stringify(r)); }catch(e){} }
+function expectedScore(me,opp){ return 1/(1+Math.pow(10,(opp-me)/400)); }
+function applyRating(rec){
+  lastRatingChange=null;
+  if(!rec || rec.mode!='ai') return null;
+  const opp=MUSTY_RATING[rec.difficulty]||1100;
+  const st=loadRating(), before=st.rating;
+  const x=resultOf(rec), score= x=='win'?1 : x=='draw'?0.5 : 0;
+  const K= st.games<30?40:20;
+  const after=Math.max(100, Math.round(before + K*(score-expectedScore(before,opp))));
+  rec.ratingBefore=before; rec.ratingAfter=after; rec.ratingDelta=after-before; rec.mustyRating=opp;
+  storeRating({rating:after,games:st.games+1});
+  lastRatingChange={before,after,delta:after-before,opp,difficulty:rec.difficulty};
+  return lastRatingChange;
+}
 function recordFinishedGame(rec){
   rec.id='g'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
   rec.date=new Date().toISOString();
+  applyRating(rec);
   const arr=loadHistory(); arr.unshift(rec); storeHistory(arr);
   currentSavedId=rec.id;
   return rec.id;
 }
 function unsaveCurrentGame(){
   if(!currentSavedId) return;
+  const rec=loadHistory().find(r=>r.id==currentSavedId);
   storeHistory(loadHistory().filter(r=>r.id!=currentSavedId));
+  if(rec && typeof rec.ratingBefore=='number'){
+    const st=loadRating();
+    storeRating({rating:rec.ratingBefore,games:Math.max(0,st.games-1)});
+    lastRatingChange=null;
+  }
   currentSavedId=null;
 }
 function deleteRecord(id){
@@ -84,11 +114,13 @@ function historyStatsHTML(records){
     const rs=ai.filter(r=>r.difficulty==dif); let dw=0,dl=0,dd=0;
     for(const r of rs){ const x=resultOf(r); if(x=='win')dw++; else if(x=='loss')dl++; else dd++; }
     const name=dif=='easy'?'😊 Easy':dif=='medium'?'🧠 Medium':'🔥 Hard';
-    return `<div class="stat-row"><span>${name}</span><span>${rs.length} game${rs.length==1?'':'s'} · ${dw}W ${dl}L ${dd}D</span></div>`;
+    return `<div class="stat-row"><span>${name} <span class="muted">(Musty ~${MUSTY_RATING[dif]})</span></span><span>${rs.length} game${rs.length==1?'':'s'} · ${dw}W ${dl}L ${dd}D</span></div>`;
   }).join('');
   let tw=0,tb=0,td=0;
   for(const r of tp){ const x=resultOf(r); if(x=='white')tw++; else if(x=='black')tb++; else td++; }
+  const myRating=loadRating();
   return `<div class="stat-cards">
+    <div class="stat-card"><div class="stat-num">⭐ ${myRating.rating}</div><div class="stat-label">Your rating vs Musty<br><span class="muted">${myRating.games} rated game${myRating.games==1?'':'s'}</span></div></div>
     <div class="stat-card"><div class="stat-num">${w}</div><div class="stat-label">✅ Wins vs Musty</div></div>
     <div class="stat-card"><div class="stat-num">${l}</div><div class="stat-label">❌ Losses vs Musty</div></div>
     <div class="stat-card"><div class="stat-num">${d}</div><div class="stat-label">½ Draws vs Musty</div></div>
@@ -123,7 +155,7 @@ function refreshHistory(){
       <span class="hist-badge ${badgeCls}">${resultLabel(rec)}</span>
       <div class="hist-info">
         <div class="hist-title">${openingName(rec.sanList||[])} · ${Math.ceil((rec.sanList||[]).length/2)} moves</div>
-        <div class="hist-sub">${modeTxt} · ${fmtTimeName(rec.timeCtrl)} · ${reasonTxt} · ${fmtDate(rec.date)}</div>
+        <div class="hist-sub">${modeTxt} · ${fmtTimeName(rec.timeCtrl)} · ${reasonTxt}${typeof rec.ratingAfter=='number'?` · ⭐ ${rec.ratingAfter} (${rec.ratingDelta>=0?'+':''}${rec.ratingDelta})`:''} · ${fmtDate(rec.date)}</div>
       </div>
       <button class="btn-green small" data-review="${rec.id}">🔍 Review</button>
       <button class="btn-gray small" data-delete="${rec.id}" title="Delete this record">🗑</button>
@@ -139,6 +171,6 @@ function refreshHistory(){
 }
 function wireHistory(){
   const btn=document.getElementById('clearHistoryBtn');
-  if(btn) btn.onclick=()=>{ if(confirm('Delete ALL games from your history? This cannot be undone.')){ storeHistory([]); currentSavedId=null; refreshHistory(); } };
+  if(btn) btn.onclick=()=>{ if(confirm('Delete ALL games from your history and reset your rating to 800? This cannot be undone.')){ storeHistory([]); currentSavedId=null; try{localStorage.removeItem(RATING_KEY);}catch(e){} lastRatingChange=null; refreshHistory(); } };
 }
 wireHistory();
