@@ -110,8 +110,13 @@ button{font-family:inherit;cursor:pointer}
 .navbtn.active{background:#81b64c;color:#fff}
 .pageview{padding:24px 16px 60px}
 body.reviewing .setup,body.reviewing .controls{display:none!important}
-body.reviewing .moves-head,body.reviewing #moveList,body.reviewing .panel-actions,body.reviewing #thinking{display:none!important}
+body.reviewing .moves-head,body.reviewing #moveList,body.reviewing .panel-actions,body.reviewing #thinking,body.reviewing .rating-line{display:none!important}
 #reviewBox{scroll-margin-top:120px}
+.rating-line{background:#312e2b;border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.5;color:#e8e2d5;margin-bottom:10px}
+.rating-line b{color:#fff}
+.rating-line .muted{color:#9a958e}
+.rating-help{background:#312e2b;border-radius:10px;padding:12px 14px;font-size:13.5px;line-height:1.6;color:#e8e2d5;margin-bottom:14px}
+.rating-help b{color:#fff}
 
 /* ---------- review panel (Chess.com-style coach card) ---------- */
 #reviewBox{background:#262421;border-radius:12px;padding:16px;margin-top:14px}

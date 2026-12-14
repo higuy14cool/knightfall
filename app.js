@@ -181,7 +181,14 @@ function renderStatus(){
   }
   $('statusLine').textContent=txt;
 }
-function renderAll(){renderBoard(); renderPlayers(); renderMoves(); renderEval(); renderStatus();}
+function renderRatingLine(){
+  const el=$('ratingLine'); if(!el) return;
+  if(mode!='ai'){ el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  const r= typeof loadRating=='function'? loadRating() : {rating:800,games:0};
+  el.innerHTML=`⭐ <b>Your rating vs Musty: ${r.rating}</b> <span class="muted">(${r.games} rated game${r.games==1?'':'s'})</span><br><span class="muted">You start at 800. Beat Musty to gain points, draw to gain a little, lose to drop. Musty is rated ~600 (Easy), ~1100 (Medium), ~1600 (Hard). Full details on the History page.</span>`;
+}
+function renderAll(){renderBoard(); renderPlayers(); renderMoves(); renderEval(); renderStatus(); renderRatingLine();}
 
 // ---------- clocks ----------
 function startClock(){
@@ -359,7 +366,7 @@ function segWire(id,fn){
     [...$(id).children].forEach(x=>x.classList.remove('on')); b.classList.add('on'); fn(b);
   });
 }
-segWire('modeSeg',b=>{mode=b.dataset.mode; $('aiOptions').classList.toggle('hidden',mode!='ai'); $('modeLabel').textContent= mode=='ai'?'Play vs Musty':'2 Players — same device';});
+segWire('modeSeg',b=>{mode=b.dataset.mode; $('aiOptions').classList.toggle('hidden',mode!='ai'); $('modeLabel').textContent= mode=='ai'?'Play vs Musty':'2 Players — same device'; renderRatingLine();});
 segWire('colorSeg',b=>{playerColor=b.dataset.col;});
 segWire('diffSeg',b=>{difficulty=b.dataset.diff;});
 segWire('timeSeg',b=>{timeCtrl=parseInt(b.dataset.time);});

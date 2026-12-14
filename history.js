@@ -119,7 +119,8 @@ function historyStatsHTML(records){
   let tw=0,tb=0,td=0;
   for(const r of tp){ const x=resultOf(r); if(x=='white')tw++; else if(x=='black')tb++; else td++; }
   const myRating=loadRating();
-  return `<div class="stat-cards">
+  const ratingHelp=`<div class="rating-help">⭐ <b>About your rating:</b> everyone starts at <b>800</b>. After each finished game vs Musty it updates using the standard Elo formula — beat a stronger Musty (Hard ~1600) to gain the most points, a draw against him gains a little, and losing to Easy Musty (~600) costs the most. Your rating also shows in your player bar on the Play screen and on the game-over screen ("⭐ 800 → 770 (−30)"). It's saved on this device only — an estimate for tracking your progress vs Musty, not an official FIDE/USCF rating. Clearing all history resets it to 800.</div>`;
+  return ratingHelp+`<div class="stat-cards">
     <div class="stat-card"><div class="stat-num">⭐ ${myRating.rating}</div><div class="stat-label">Your rating vs Musty<br><span class="muted">${myRating.games} rated game${myRating.games==1?'':'s'}</span></div></div>
     <div class="stat-card"><div class="stat-num">${w}</div><div class="stat-label">✅ Wins vs Musty</div></div>
     <div class="stat-card"><div class="stat-num">${l}</div><div class="stat-label">❌ Losses vs Musty</div></div>
