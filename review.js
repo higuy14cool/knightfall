@@ -62,27 +62,35 @@ function analyzePly(i){
   return res;
 }
 function coachTextFor(res){
-  const san=res.san, best=res.bestSan;
-  const pawns=res.cpLoss>=90000?'the whole game':('≈'+(res.cpLoss/100).toFixed(1)+' pawn'+((res.cpLoss/100)==1?'':'s'));
-  let tip='';
+  // Very simple words. Always say WHO moved, WHAT piece, and WHAT the mistake was.
+  const who=res.who, san=res.san, best=res.bestSan;
+  const piece=PIECE_NAME[res.pieceType]||'piece';
+  const your = who=='You' ? 'your' : who+"'s";
+  const byWho = who=='You' ? 'you' : who;
+  const opp = who=='You' ? 'Musty' : who=='Musty' ? 'You' : (res.mover=='w' ? 'Black' : 'White');
+  const pawns = res.cpLoss>=90000 ? 'the game'
+    : res.cpLoss<100 ? 'a little'
+    : Math.round(res.cpLoss/100)==1 ? 'about 1 pawn'
+    : `about ${Math.round(res.cpLoss/100)} pawns`;
+  let why='';
   if(res.reply && res.reply.m && res.reply.m.captured && VAL[res.reply.m.captured.t]>=VAL.r && res.cpLoss>80){
-    tip=` This lets the opponent answer with ${reviewWhoFrom(res)} capturing your ${PIECE_NAME[res.reply.m.captured.t]} — before every move, ask yourself: "what can my opponent take?"`;
+    why=` After that, ${opp} can take the ${PIECE_NAME[res.reply.m.captured.t]} for free.`;
   } else if(res.isCastle){
-    tip=' Castling tucks your king away behind its pawns and connects your rooks — one of the best habits in chess.';
+    why=' Castling keeps the king safe.';
+  } else if(res.capturedType && (res.label=='best'||res.label=='good')){
+    why=` It takes ${opp}'s ${PIECE_NAME[res.capturedType]}.`;
   } else if(res.pieceType=='p' && res.cpLoss>80){
-    tip=' Pawn moves can\'t be taken back, and a pawn that advances stops defending the square behind it. Push pawns with a plan.';
-  } else if(res.cpLoss>80){
-    tip=' A good habit: scan checks, captures and threats (in that order) before you move. It catches most tactics.';
+    why=' Pawn moves cannot be taken back.'; // only when genuinely costly
   }
-  if(res.isMate) return `🏁 ${res.who} delivers checkmate with ${san}. Game over — beautifully finished!`;
+  if(res.isMate) return who=='You' ? `You win by checkmate with ${san}.` : `${who} wins by checkmate with ${san}.`;
   switch(res.label){
-    case 'best': return `${res.who} — ${san} is the top choice here. ${res.capturedType?'Winning material with a capture, nicely spotted.':res.isCheck?'A checking move that keeps the pressure on.':'Exactly the move I recommend.'}`;
-    case 'good': return `${san} is a good, solid move. I slightly prefer ${best}, but yours loses almost nothing (${pawns}).`;
-    case 'inaccuracy': return `${san} is playable, but ${best} was stronger. It costs about ${pawns} — small slips like this are where games are won and lost.`;
-    case 'mistake': return `Hmm, ${san} lets some ground slip away (${pawns} worse). I wanted ${best}.${tip}`;
+    case 'best': return `${who} played ${san} with ${your} ${piece}. That was the best move.${why}`;
+    case 'good': return `${who} played ${san} with ${your} ${piece}. Good move. ${best} was only a tiny bit better.${why}`;
+    case 'inaccuracy': return `Small mistake by ${byWho}. ${who} played ${san} with ${your} ${piece}. The better move was ${best}. It lost ${pawns}.${why}`;
+    case 'mistake': return `Mistake by ${byWho}. ${who} played ${san} with ${your} ${piece}. The better move was ${best}. It lost ${pawns}.${why}`;
     case 'blunder': return res.cpLoss>=90000
-      ? `${san} loses by force — I had ${best}. ${tip}`
-      : `Ouch — ${san} is a blunder worth ${pawns}. I wanted ${best}.${tip}`;
+      ? `Big mistake by ${byWho}. ${who} played ${san} with ${your} ${piece}. That lost the game. The right move was ${best}.${why}`
+      : `Big mistake by ${byWho}. ${who} played ${san} with ${your} ${piece}. The right move was ${best}. It lost ${pawns}.${why}`;
   }
   return '';
 }
@@ -317,8 +325,8 @@ function updateCoachForPly(n){
     $('coachMoveLabel').textContent='Starting position';
     $('coachBadge').textContent=''; $('coachBadge').className='coach-badge';
     $('coachText').textContent= typeof openingName=='function'
-      ? `This game opened as the ${openingName(rec.sanList||[])}. Tap ▶ (or press →) to step through it — I'll grade every move and teach as we go.`
-      : 'Tap ▶ to step through the game.';
+      ? `Start of the game. It opened as the ${openingName(rec.sanList||[])}. Press play and I will go through every move. For each one I will tell you who played it, what piece moved, and if it was a mistake.`
+      : 'Start of the game. Press play and I will explain every move simply.';
     $('coachBestBtn').disabled=true;
     return;
   }
@@ -355,7 +363,7 @@ $('coachBestBtn').onclick=()=>{
   hintMove=res.bestMove;
   renderBoard();
   const base=coachTextFor(res);
-  $('coachText').textContent=base+`  💡 My best move was ${res.bestSan} — shown by the arrow on the board.`;
+  $('coachText').textContent=base+`  The best move was ${res.bestSan}. The arrow shows it.`;
 };
 document.addEventListener('keydown',e=>{
   if(!inReview) return;
