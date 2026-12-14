@@ -404,7 +404,7 @@ $('drawBtn').onclick=()=>{
 };
 $('hintBtn').onclick=()=>{
   if(gameOver||thinking||!isHumanTurn()){ if(!isHumanTurn()&&!gameOver) toast('Wait for your turn'); return; }
-  const m=findBestMove(game,'hard');
+  const m=findBestMove(game,'hard',{deterministic:true});
   if(m){hintMove=m; renderBoard(); toast('💡 Hint: '+sqName(m.from)+' → '+sqName(m.to)); setTimeout(()=>{if(hintMove==m){hintMove=null;renderBoard();}},4000);}
 };
 $('copyBtn').onclick=async()=>{

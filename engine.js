@@ -168,22 +168,36 @@ function search(g,depth,alpha,beta){
     return best;
   }
 }
-function findBestMove(game,level){
+function findBestMove(game,level,opts){
+  const deterministic = !!(opts&&opts.deterministic);
   const depth= level=='easy'?1: level=='medium'?2:3;
   const moves=orderMoves(game,game.allLegal(game.turn));
   if(!moves.length) return null;
   const scored=[];
-  let bestScore= game.turn=='w'?-Infinity:Infinity; let bestMoves=[];
   for(const m of moves){
     const ng=game.clone(); ng.make(m);
-    let sc=search(ng,depth-1,-Infinity,Infinity);
-    // small random tie-break / blunder factor for easy
-    if(level=='easy') sc+= (Math.random()*120-60);
-    if(level=='medium') sc+= (Math.random()*20-10);
-    scored.push({m,sc});
+    scored.push({m,sc:search(ng,depth-1,-Infinity,Infinity)});
   }
   scored.sort((a,b)=> game.turn=='w'? b.sc-a.sc : a.sc-b.sc);
-  if(level=='easy' && Math.random()<0.35) return scored[Math.min(2,scored.length-1)].m; // occasional suboptimal
-  return scored[0].m;
+  if(deterministic) return scored[0].m;
+  // Variety: pick randomly among moves that are near-best, instead of always
+  // playing the single engine favourite. The pool is much wider in the
+  // opening (many pieces left) so games branch out early, and tighter later
+  // when only one move keeps the position.
+  const pieceCount=game.board.filter(Boolean).length;
+  const opening=pieceCount>=29; // first couple of moves only
+  const windowCp= level=='easy' ? (opening?220:120)
+               : level=='medium' ? (opening?90:50)
+               : (opening?65:22);
+  const sign= game.turn=='w'?1:-1;
+  const best=scored[0].sc;
+  const pool=scored.filter(s=> sign*(best-s.sc)<=windowCp);
+  // Weighted pick: the best move is the most likely, near-best moves are
+  // common, and the fringe of the pool is rare.
+  const temp= level=='easy'?60 : level=='medium'?25 : 22;
+  const weights=pool.map(s=>Math.exp(-sign*(best-s.sc)/temp));
+  let r=Math.random()*weights.reduce((a,b)=>a+b,0);
+  for(let i=0;i<pool.length;i++){ r-=weights[i]; if(r<=0) return pool[i].m; }
+  return pool[0].m;
 }
 if(typeof module!=='undefined') module.exports={Chess,findBestMove,PIECES};
