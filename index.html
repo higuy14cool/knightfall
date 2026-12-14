@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Knightfall ♞ — Play vs AI or a Friend</title>
+<title>Knightfall ♞ — Play vs Musty or a Friend</title>
 <meta name="theme-color" content="#81b64c">
-<meta name="description" content="Knightfall — play chess vs AI or a friend in your browser. No sign-up, no internet needed.">
+<meta name="description" content="Knightfall — play chess vs Musty or a friend in your browser. No sign-up, no internet needed.">
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48 64x64">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
@@ -18,7 +18,7 @@
 <div class="layout">
   <aside class="sidenav">
     <div class="side-item" id="sidePlay"><span>♟️</span> Play Chess</div>
-    <div class="side-item" id="sideVsAI"><span>🤖</span> vs Computer</div>
+    <div class="side-item" id="sideVsAI"><span>♞</span> vs Musty</div>
     <div class="side-item" id="side2P"><span>👥</span> 2 Players</div>
     <div class="side-item" id="sideNew"><span>➕</span> New Game</div>
     <div class="side-item" id="sideLearn"><span>🎓</span> Learn Chess</div>
@@ -48,13 +48,33 @@
 
   <aside class="panel">
     <div class="panel-head">
-      <span id="modeLabel">Play vs Computer</span>
+      <span id="modeLabel">Play vs Musty</span>
       <button id="flipBtn" class="mini">⇅ Flip</button>
+    </div>
+    <div class="hidden" id="reviewBox">
+      <div class="review-head"><span>🔍 Game Review</span><button id="reviewExit" class="mini" title="Back to your game">✕ Exit</button></div>
+      <div id="coachCard" class="coach-card">
+        <div class="coach-top">
+          <div class="coach-avatar">♞</div>
+          <div class="coach-who"><div class="coach-name">Coach Musty</div><div id="coachMoveLabel" class="coach-move">—</div></div>
+        </div>
+        <div><span id="coachBadge" class="coach-badge"></span></div>
+        <p id="coachText" class="coach-text">Pick a move below and I'll talk you through it.</p>
+        <button id="coachBestBtn" class="btn-gray small coach-best-btn">💡 Show the best move</button>
+      </div>
+      <div id="reviewSummary" class="review-summary"></div>
+      <div class="review-nav">
+        <button id="rvFirst" class="btn-gray small">⏮</button><button id="rvPrev" class="btn-gray small">◀</button>
+        <span id="rvPos" class="rv-pos">0 / 0</span>
+        <button id="rvNext" class="btn-gray small">▶</button><button id="rvLast" class="btn-gray small">⏭</button>
+      </div>
+      <div id="reviewMoveList" class="review-movelist"></div>
+      <div id="reviewMistakes" class="review-mistakes"></div>
     </div>
     <div class="setup" id="setupBox">
       <label>Game mode</label>
       <div class="seg" id="modeSeg">
-        <button data-mode="ai" class="on">🤖 vs AI</button><button data-mode="2p">👥 2 Players</button>
+        <button data-mode="ai" class="on">♞ vs Musty</button><button data-mode="2p">👥 2 Players</button>
       </div>
       <div id="aiOptions">
         <label>Play as</label>
@@ -76,28 +96,7 @@
       <button id="undoBtn" class="btn-gray">↩ Undo</button>
       <button id="copyBtn" class="btn-gray">📋 Copy PGN</button>
     </div>
-    <div id="thinking" class="thinking hidden">🤖 Computer is thinking<span class="dots">…</span></div>
-
-    <div class="hidden" id="reviewBox">
-      <div class="review-head"><span>🔍 Game Review</span><button id="reviewExit" class="mini" title="Back to your game">✕ Exit</button></div>
-      <div id="coachCard" class="coach-card">
-        <div class="coach-top">
-          <div class="coach-avatar">♞</div>
-          <div class="coach-who"><div class="coach-name">Coach Knightfall</div><div id="coachMoveLabel" class="coach-move">—</div></div>
-        </div>
-        <div><span id="coachBadge" class="coach-badge"></span></div>
-        <p id="coachText" class="coach-text">Pick a move below and I'll talk you through it.</p>
-        <button id="coachBestBtn" class="btn-gray small coach-best-btn">💡 Show the best move</button>
-      </div>
-      <div id="reviewSummary" class="review-summary"></div>
-      <div class="review-nav">
-        <button id="rvFirst" class="btn-gray small">⏮</button><button id="rvPrev" class="btn-gray small">◀</button>
-        <span id="rvPos" class="rv-pos">0 / 0</span>
-        <button id="rvNext" class="btn-gray small">▶</button><button id="rvLast" class="btn-gray small">⏭</button>
-      </div>
-      <div id="reviewMoveList" class="review-movelist"></div>
-      <div id="reviewMistakes" class="review-mistakes"></div>
-    </div>
+    <div id="thinking" class="thinking hidden">♞ Musty is thinking<span class="dots">…</span></div>
   </aside>
 </div>
 </section>
@@ -130,7 +129,7 @@
     <li><b>Goal:</b> checkmate the enemy king — or win on time.</li>
     <li><b>Special moves:</b> castling (move king two squares), en passant, and pawn promotion on the last rank all work with full rules.</li>
     <li><b>Draw:</b> stalemate, 50-move rule, or agree a draw.</li>
-    <li><b>vs AI:</b> Easy ≈ casual, Medium ≈ club beginner, Hard searches 3 moves deep.</li>
+    <li><b>vs Musty:</b> Easy ≈ casual, Medium ≈ club beginner, Hard searches 3 moves deep.</li>
     <li><b>2 Players:</b> both players share this device. Use Flip between turns if you like.</li>
   </ul>
   <button id="rulesClose" class="btn-green">Got it</button>

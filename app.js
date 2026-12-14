@@ -87,9 +87,9 @@ function playerHTML(col,top){
   let name,sub,icon;
   if(mode=='ai'){
     const isAI = col!=playerColor;
-    name= isAI? 'Computer' : 'You';
+    name= isAI? 'Musty' : 'You';
     sub= isAI? ({easy:'Easy · friendly bot',medium:'Medium · ~1200',hard:'Hard · ~1800'}[difficulty]) : (playerColor=='w'?'White':'Black');
-    icon= isAI? '🤖':'😎';
+    icon= isAI? '♞':'😎';
   } else {
     name= col=='w'?'White':'Black'; sub='Player '+(col=='w'?'1':'2')+' · local'; icon= col=='w'?'♔':'♚';
   }
@@ -174,7 +174,7 @@ function renderEval(){
 function renderStatus(){
   let txt='';
   if(gameOver) txt=$('goTitle').textContent;
-  else if(thinking) txt='Computer thinking…';
+  else if(thinking) txt='Musty is thinking…';
   else{
     const st=game.status();
     txt= (game.turn=='w'?'White':'Black')+' to move'+(st.check?' · Check!':'');
@@ -257,7 +257,7 @@ function endGame(winner,reason){
   if(gameOver) return;
   gameOver=true; thinking=false; $('thinking').classList.add('hidden');
   let title,sub;
-  const nameOf=col=> mode=='ai'? (col==playerColor?'You win!':'Computer wins') : (col=='w'?'White wins!':'Black wins!');
+  const nameOf=col=> mode=='ai'? (col==playerColor?'You win!':'Musty wins') : (col=='w'?'White wins!':'Black wins!');
   if(reason=='checkmate'){ title=nameOf(winner); sub= winner?'by checkmate':'by checkmate'; if(mode=='2p') title=(winner=='w'?'White':'Black')+' wins by checkmate'; }
   else if(reason=='timeout'){ title=nameOf(winner); sub='on time ⏰'; if(mode=='2p') title=(winner=='w'?'White':'Black')+' wins on time'; }
   else if(reason=='resign'){ title=nameOf(winner); sub='by resignation 🏳'; if(mode=='2p') title=(winner=='w'?'White':'Black')+' wins by resignation'; }
@@ -354,7 +354,7 @@ function segWire(id,fn){
     [...$(id).children].forEach(x=>x.classList.remove('on')); b.classList.add('on'); fn(b);
   });
 }
-segWire('modeSeg',b=>{mode=b.dataset.mode; $('aiOptions').classList.toggle('hidden',mode!='ai'); $('modeLabel').textContent= mode=='ai'?'Play vs Computer':'2 Players — same device';});
+segWire('modeSeg',b=>{mode=b.dataset.mode; $('aiOptions').classList.toggle('hidden',mode!='ai'); $('modeLabel').textContent= mode=='ai'?'Play vs Musty':'2 Players — same device';});
 segWire('colorSeg',b=>{playerColor=b.dataset.col;});
 segWire('diffSeg',b=>{difficulty=b.dataset.diff;});
 segWire('timeSeg',b=>{timeCtrl=parseInt(b.dataset.time);});
@@ -373,7 +373,7 @@ function newGame(){
   }
   clocks={w:timeCtrl||0,b:timeCtrl||0};
   renderAll(); startClock();
-  toast(mode=='ai'? ('New game vs computer — you play '+(playerColor=='w'?'White':'Black')) : 'New 2-player game — White to move');
+  toast(mode=='ai'? ('New game vs Musty — you play '+(playerColor=='w'?'White':'Black')) : 'New 2-player game — White to move');
   maybeAI();
 }
 $('newGameBtn').onclick=newGame;
@@ -409,7 +409,7 @@ $('drawBtn').onclick=()=>{
   } else {
     const ev=game.evaluate(); const aiScore= playerColor=='w'? -ev: ev;
     if(aiScore<150) endGame(null,'draw');
-    else toast('🤖 Computer declines the draw');
+    else toast('♞ Musty declines the draw');
   }
 };
 $('hintBtn').onclick=()=>{

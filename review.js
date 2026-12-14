@@ -25,7 +25,7 @@ function buildPositions(rec){
 function reviewMover(rec,i){ return i%2==0?'w':'b'; }
 function reviewWho(rec,i){
   const mover=reviewMover(rec,i);
-  if(rec.mode=='ai') return mover==rec.playerColor?'You':'Computer';
+  if(rec.mode=='ai') return mover==rec.playerColor?'You':'Musty';
   return mover=='w'?'White':'Black';
 }
 function analyzePly(i){
@@ -76,13 +76,13 @@ function coachTextFor(res){
   }
   if(res.isMate) return `🏁 ${res.who} delivers checkmate with ${san}. Game over — beautifully finished!`;
   switch(res.label){
-    case 'best': return `${res.who} — ${san} is the engine's top choice here. ${res.capturedType?'Winning material with a capture, nicely spotted.':res.isCheck?'A checking move that keeps the pressure on.':'Exactly the move the engine recommends.'}`;
-    case 'good': return `${san} is a good, solid move. The engine slightly prefers ${best}, but yours loses almost nothing (${pawns}).`;
+    case 'best': return `${res.who} — ${san} is the top choice here. ${res.capturedType?'Winning material with a capture, nicely spotted.':res.isCheck?'A checking move that keeps the pressure on.':'Exactly the move I recommend.'}`;
+    case 'good': return `${san} is a good, solid move. I slightly prefer ${best}, but yours loses almost nothing (${pawns}).`;
     case 'inaccuracy': return `${san} is playable, but ${best} was stronger. It costs about ${pawns} — small slips like this are where games are won and lost.`;
-    case 'mistake': return `Hmm, ${san} lets some ground slip away (${pawns} worse). The engine wanted ${best}.${tip}`;
+    case 'mistake': return `Hmm, ${san} lets some ground slip away (${pawns} worse). I wanted ${best}.${tip}`;
     case 'blunder': return res.cpLoss>=90000
-      ? `${san} loses by force — the engine had ${best}. ${tip}`
-      : `Ouch — ${san} is a blunder worth ${pawns}. The engine wanted ${best}.${tip}`;
+      ? `${san} loses by force — I had ${best}. ${tip}`
+      : `Ouch — ${san} is a blunder worth ${pawns}. I wanted ${best}.${tip}`;
   }
   return '';
 }
@@ -113,6 +113,7 @@ function enterReviewRecord(rec){
   renderReviewMistakes();
   goToPly(rec.moves.length);
   scheduleFullAnalysis();
+  setTimeout(()=>{ const rb=$('reviewBox'); if(rb) rb.scrollIntoView({block:'start'}); },50);
 }
 function enterLiveReview(){
   let rec=null;
@@ -282,7 +283,7 @@ $('coachBestBtn').onclick=()=>{
   hintMove=res.bestMove;
   renderBoard();
   const base=coachTextFor(res);
-  $('coachText').textContent=base+`  💡 The engine's best move was ${res.bestSan} — shown by the arrow on the board.`;
+  $('coachText').textContent=base+`  💡 My best move was ${res.bestSan} — shown by the arrow on the board.`;
 };
 document.addEventListener('keydown',e=>{
   if(!inReview) return;

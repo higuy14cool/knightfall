@@ -110,6 +110,8 @@ button{font-family:inherit;cursor:pointer}
 .navbtn.active{background:#81b64c;color:#fff}
 .pageview{padding:24px 16px 60px}
 body.reviewing .setup,body.reviewing .controls{display:none!important}
+body.reviewing .moves-head,body.reviewing #moveList,body.reviewing .panel-actions,body.reviewing #thinking{display:none!important}
+#reviewBox{scroll-margin-top:120px}
 
 /* ---------- review panel (Chess.com-style coach card) ---------- */
 #reviewBox{background:#262421;border-radius:12px;padding:16px;margin-top:14px}

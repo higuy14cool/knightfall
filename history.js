@@ -89,15 +89,15 @@ function historyStatsHTML(records){
   let tw=0,tb=0,td=0;
   for(const r of tp){ const x=resultOf(r); if(x=='white')tw++; else if(x=='black')tb++; else td++; }
   return `<div class="stat-cards">
-    <div class="stat-card"><div class="stat-num">${w}</div><div class="stat-label">✅ Wins vs AI</div></div>
-    <div class="stat-card"><div class="stat-num">${l}</div><div class="stat-label">❌ Losses vs AI</div></div>
-    <div class="stat-card"><div class="stat-num">${d}</div><div class="stat-label">½ Draws vs AI</div></div>
-    <div class="stat-card"><div class="stat-num">${ai.length}</div><div class="stat-label">🤖 Games vs AI</div></div>
+    <div class="stat-card"><div class="stat-num">${w}</div><div class="stat-label">✅ Wins vs Musty</div></div>
+    <div class="stat-card"><div class="stat-num">${l}</div><div class="stat-label">❌ Losses vs Musty</div></div>
+    <div class="stat-card"><div class="stat-num">${d}</div><div class="stat-label">½ Draws vs Musty</div></div>
+    <div class="stat-card"><div class="stat-num">${ai.length}</div><div class="stat-label">♞ Games vs Musty</div></div>
     <div class="stat-card"><div class="stat-num">${pct}%</div><div class="stat-label">🏆 Win rate</div></div>
     <div class="stat-card"><div class="stat-num">${streak}</div><div class="stat-label">🔥 Current streak</div></div>
   </div>
   <div class="stat-box">
-    <h3>By difficulty</h3>${ai.length?byDiff:'<p class="muted">No games vs the computer yet. Play one from the Play tab!</p>'}
+    <h3>By difficulty</h3>${ai.length?byDiff:'<p class="muted">No games vs Musty yet. Play one from the Play tab!</p>'}
     <h3>2-player games (same device)</h3>
     <div class="stat-row"><span>👥 Total</span><span>${tp.length} game${tp.length==1?'':'s'} · White ${tw}W · Black ${tb}W · ${td} draws</span></div>
   </div>`;
@@ -117,7 +117,7 @@ function refreshHistory(){
   listEl.innerHTML=records.map(rec=>{
     const r=resultOf(rec);
     const badgeCls= r=='win'||r=='white'?'badge-win': r=='loss'||r=='black'?'badge-loss':'badge-draw';
-    const modeTxt= rec.mode=='2p' ? '👥 2 Players' : `🤖 vs AI · ${rec.difficulty||'medium'} · you were ${rec.playerColor=='w'?'White ♔':'Black ♚'}`;
+    const modeTxt= rec.mode=='2p' ? '👥 2 Players' : `♞ vs Musty · ${rec.difficulty||'medium'} · you were ${rec.playerColor=='w'?'White ♔':'Black ♚'}`;
     const reasonTxt= rec.reason=='checkmate'?'checkmate': rec.reason=='timeout'?'on time': rec.reason=='resign'?'resignation': rec.reason;
     return `<div class="hist-row">
       <span class="hist-badge ${badgeCls}">${resultLabel(rec)}</span>
