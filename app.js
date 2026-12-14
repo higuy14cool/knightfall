@@ -52,6 +52,29 @@ function playSound(kind){
   }catch(e){}
 }
 function toast(msg,ms=2200){const t=$('toast'); t.textContent=msg; t.classList.remove('hidden'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.add('hidden'),ms);}
+// In-site confirmation dialog (replaces the browser's native confirm(), which shows the site URL).
+let _confirmResolve=null;
+function askConfirm(message,opts){
+  opts=opts||{};
+  return new Promise(resolve=>{
+    _confirmResolve=resolve;
+    $('confirmTitle').textContent=opts.title||'Are you sure?';
+    $('confirmMsg').textContent=message;
+    const ok=$('confirmOk');
+    ok.textContent=opts.confirmLabel||'OK';
+    ok.className=opts.danger?'btn-danger':'btn-green';
+    $('confirmCancel').textContent=opts.cancelLabel||'Cancel';
+    $('confirmModal').classList.remove('hidden');
+  });
+}
+function closeConfirm(val){
+  $('confirmModal').classList.add('hidden');
+  if(_confirmResolve){ const r=_confirmResolve; _confirmResolve=null; r(val); }
+}
+$('confirmOk').onclick=()=>closeConfirm(true);
+$('confirmCancel').onclick=()=>closeConfirm(false);
+$('confirmModal').addEventListener('click',e=>{ if(e.target.id=='confirmModal') closeConfirm(false); });
+document.addEventListener('keydown',e=>{ if(e.key=='Escape' && _confirmResolve) closeConfirm(false); });
 
 // ---------- rendering ----------
 function displaySquares(){
@@ -208,19 +231,20 @@ function updateModeButtons(){
   const ta=$('topActions'); if(ta) ta.classList.toggle('hidden', !show);
 }
 function colName(col){ return col=='w'?'White':'Black'; }
-function offerDraw(fromCol){
+async function offerDraw(fromCol){
   if(gameOver||inReview||!sanList.length) return;
   const otherCol = fromCol=='w'?'b':'w';
-  if(confirm(`${colName(otherCol)} — do you agree to a draw with ${colName(fromCol)}?`)){
+  const ok=await askConfirm(`${colName(otherCol)} — do you agree to a draw with ${colName(fromCol)}?`,{title:'🤝 Draw offer',confirmLabel:'Agree to draw'});
+  if(ok){
     endGame(null,'draw');
   } else {
     toast(`½ ${colName(otherCol)} declines the draw`);
   }
 }
-function resignPlayer(col){
+async function resignPlayer(col){
   if(gameOver||inReview) return;
   const who = mode=='ai'? 'You' : colName(col);
-  if(!confirm(`${who} resign this game?`)) return;
+  if(!await askConfirm(`${who} resign this game? The result will be saved to your history.`,{title:'🏳 Resign?',confirmLabel:'Yes, resign',danger:true})) return;
   endGame(col=='w'?'b':'w','resign');
 }
 
@@ -405,10 +429,10 @@ segWire('colorSeg',b=>{playerColor=b.dataset.col;});
 segWire('diffSeg',b=>{difficulty=b.dataset.diff;});
 segWire('timeSeg',b=>{timeCtrl=parseInt(b.dataset.time);});
 
-function newGame(){
+async function newGame(){
   // Confirm before discarding a game that's still in progress (no prompt for a fresh board or a finished game).
   if(sanList.length && !gameOver){
-    if(!confirm(`Start a new game? Your current game (${sanList.length} move${sanList.length==1?'':'s'}) will be lost.`)) return;
+    if(!await askConfirm(`Your current game (${sanList.length} move${sanList.length==1?'':'s'}) will be lost.`,{title:'Start a new game?',confirmLabel:'New Game',danger:true})) return;
   }
   if(inReview && typeof exitReviewMode=='function') exitReviewMode(true);
   game=new Chess(); snapshots=[]; sanList=[]; moveCoords=[]; selected=-1; legalForSel=[]; lastMove=null; hintMove=null;

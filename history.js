@@ -166,12 +166,12 @@ function refreshHistory(){
     const rec=loadHistory().find(r=>r.id==b.dataset.review);
     if(rec && typeof enterReviewRecord=='function'){ showView('play'); enterReviewRecord(rec); }
   };});
-  listEl.querySelectorAll('[data-delete]').forEach(b=>{ b.onclick=()=>{
-    if(confirm('Delete this game from your history?')){ deleteRecord(b.dataset.delete); refreshHistory(); }
+  listEl.querySelectorAll('[data-delete]').forEach(b=>{ b.onclick=async ()=>{
+    if(typeof askConfirm=='function' && await askConfirm('This game will be removed from your history. This cannot be undone.',{title:'Delete this game?',confirmLabel:'Delete',danger:true})){ deleteRecord(b.dataset.delete); refreshHistory(); }
   };});
 }
 function wireHistory(){
   const btn=document.getElementById('clearHistoryBtn');
-  if(btn) btn.onclick=()=>{ if(confirm('Delete ALL games from your history and reset your rating to 800? This cannot be undone.')){ storeHistory([]); currentSavedId=null; try{localStorage.removeItem(RATING_KEY);}catch(e){} lastRatingChange=null; refreshHistory(); } };
+  if(btn) btn.onclick=async ()=>{ if(typeof askConfirm=='function' && await askConfirm('Delete ALL games from your history and reset your rating to 800? This cannot be undone.',{title:'Delete everything?',confirmLabel:'Delete all',danger:true})){ storeHistory([]); currentSavedId=null; try{localStorage.removeItem(RATING_KEY);}catch(e){} lastRatingChange=null; refreshHistory(); } };
 }
 wireHistory();

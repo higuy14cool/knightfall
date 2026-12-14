@@ -99,7 +99,8 @@ function refreshSettings(){
   root.querySelectorAll('[data-set-theme]').forEach(b=>b.onclick=()=>setSetting('theme',b.dataset.setTheme));
   root.querySelectorAll('[data-set-board]').forEach(b=>b.onclick=()=>setSetting('board',b.dataset.setBoard));
   root.querySelectorAll('[data-set-pieces]').forEach(b=>b.onclick=()=>setSetting('pieces',b.dataset.setPieces));
-  document.getElementById('setReset').onclick=()=>{
+  document.getElementById('setReset').onclick=async ()=>{
+    if(typeof askConfirm=='function' && !await askConfirm('Your name, website theme, board and pieces will go back to the defaults.',{title:'Reset all settings?',confirmLabel:'Reset',danger:true})) return;
     saveSettings(Object.assign({},SETT_DEFAULTS));
     applySettings();
     if(typeof renderBoard=='function') renderBoard();
