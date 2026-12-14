@@ -1,6 +1,8 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const GLYPH={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+// NOTE: pawn glyph carries U+FE0E (text presentation) — iOS/iPadOS otherwise renders ♟
+// from its colour emoji font, which ignores CSS colour and makes white pawns black.
+const GLYPH={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟︎'};
 const MATVAL={p:1,n:3,b:3,r:5,q:9,k:0};
 let game=new Chess();
 let snapshots=[]; // deep states before each move

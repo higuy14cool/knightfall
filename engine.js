@@ -1,6 +1,7 @@
 // Chess engine: full rules + AI (alpha-beta minimax with PST)
 'use strict';
-const PIECES={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+// Pawn glyph + U+FE0E (text presentation) so iPad/iOS doesn't use its colour emoji font for ♟.
+const PIECES={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟︎'};
 const VAL={p:100,n:320,b:330,r:500,q:900,k:20000};
 // PST from white perspective, a8..h1 row-major tables (simplified standard)
 const PST={
