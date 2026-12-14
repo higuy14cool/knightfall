@@ -22,6 +22,7 @@ let orientation='w';
 let mode='ai', playerColor='w', difficulty='medium';
 let timeCtrl=300; // seconds, 0 = unlimited
 let clocks={w:300,b:300}, clockStarted=false, clockTimer=null, gameOver=false, thinking=false;
+let paused=false; // paused by the player: clocks frozen, board locked
 let soundOn=true, audioCtx=null;
 let promoPending=null; // {from,to,moves}
 let drag=null; // {from, el clone info, pointerId, moved}
@@ -207,6 +208,7 @@ function renderEval(){
 function renderStatus(){
   let txt='';
   if(gameOver) txt=$('goTitle').textContent;
+  else if(paused) txt='Paused ⏸';
   else if(thinking) txt='Musty is thinking…';
   else{
     const st=game.status();
@@ -221,7 +223,7 @@ function renderRatingLine(){
   const r= typeof loadRating=='function'? loadRating() : {rating:800,games:0};
   el.innerHTML=`⭐ <b>Your rating vs Musty: ${r.rating}</b> <span class="muted">(${r.games} rated game${r.games==1?'':'s'})</span><br><span class="muted">You start at 800. Beat Musty to gain points, draw to gain a little, lose to drop. Musty is rated ~600 (Easy), ~1100 (Medium), ~1600 (Hard). Full details on the History page.</span>`;
 }
-function renderAll(){renderBoard(); renderPlayers(); renderMoves(); renderEval(); renderStatus(); renderRatingLine(); updateModeButtons();}
+function renderAll(){renderBoard(); renderPlayers(); renderMoves(); renderEval(); renderStatus(); renderRatingLine(); updateModeButtons(); renderTimeLock();}
 // Vs Musty: no Offer Draw button (Hint stays). 2 Players: no Hint, and the top player gets their own Offer Draw / Resign buttons above their player bar.
 function updateModeButtons(){
   const is2p = mode=='2p';
@@ -229,10 +231,12 @@ function updateModeButtons(){
   $('drawBtn').classList.toggle('hidden', !show);
   $('hintBtn').classList.toggle('hidden', is2p || inReview);
   const ta=$('topActions'); if(ta) ta.classList.toggle('hidden', !show);
+  const pz=$('pauseBtn'); if(pz) pz.classList.toggle('hidden', gameOver||inReview);
+  const pt=$('pauseTopBtn'); if(pt) pt.classList.toggle('hidden', gameOver||inReview);
 }
 function colName(col){ return col=='w'?'White':'Black'; }
 async function offerDraw(fromCol){
-  if(gameOver||inReview||!sanList.length) return;
+  if(gameOver||inReview||paused||!sanList.length) return;
   const otherCol = fromCol=='w'?'b':'w';
   const ok=await askConfirm(`${colName(otherCol)} — do you agree to a draw with ${colName(fromCol)}?`,{title:'🤝 Draw offer',confirmLabel:'Agree to draw'});
   if(ok){
@@ -242,17 +246,43 @@ async function offerDraw(fromCol){
   }
 }
 async function resignPlayer(col){
-  if(gameOver||inReview) return;
+  if(gameOver||inReview||paused) return;
   const who = mode=='ai'? 'You' : colName(col);
   if(!await askConfirm(`${who} resign this game? The result will be saved to your history.`,{title:'🏳 Resign?',confirmLabel:'Yes, resign',danger:true})) return;
   endGame(col=='w'?'b':'w','resign');
 }
 
+// ---------- pause ----------
+function updatePauseUI(){
+  const ov=$('pauseOverlay'); if(ov) ov.classList.toggle('hidden',!paused);
+  if(paused && $('pauseSub')){
+    $('pauseSub').textContent = timeCtrl? 'Clocks are stopped and the board is locked.' : 'The board is locked while you take a break.';
+  }
+  if(paused) $('thinking').classList.add('hidden');
+  document.body.classList.toggle('paused',paused);
+}
+function pauseGame(){
+  if(paused||gameOver||inReview) return;
+  paused=true; selected=-1; legalForSel=[]; hintMove=null;
+  renderBoard(); updatePauseUI(); renderStatus();
+}
+function resumeGame(){
+  if(!paused) return;
+  paused=false; updatePauseUI(); renderStatus();
+  if(mode=='ai' && game.turn!=playerColor) maybeAI();
+}
+$('pauseBtn').onclick=pauseGame;
+$('pauseTopBtn').onclick=pauseGame;
+$('resumeBtn').onclick=resumeGame;
+document.addEventListener('keydown',e=>{
+  if(e.key=='p'||e.key=='P'){ if(currentView=='play' && !inReview) (paused?resumeGame():pauseGame()); }
+});
+
 // ---------- clocks ----------
 function startClock(){
   if(clockTimer) return;
   clockTimer=setInterval(()=>{
-    if(gameOver||!clockStarted||timeCtrl==0||inReview||currentView!='play') return;
+    if(gameOver||!clockStarted||timeCtrl==0||inReview||paused||currentView!='play') return;
     clocks[game.turn]=Math.max(0,clocks[game.turn]-0.1);
     const el=document.getElementById('clock-'+game.turn);
     if(el){el.textContent=fmtClock(clocks[game.turn]); el.classList.toggle('low',clocks[game.turn]<20);}
@@ -312,7 +342,7 @@ function maybeAI(){
   thinking=true; renderStatus();
   $('thinking').classList.remove('hidden');
   setTimeout(()=>{
-    if(gameOver||inReview){thinking=false;$('thinking').classList.add('hidden');return;}
+    if(gameOver||inReview||paused){thinking=false;$('thinking').classList.add('hidden');return;}
     const m=findBestMove(game,difficulty);
     thinking=false; $('thinking').classList.add('hidden');
     if(m) applyMove(m); else renderStatus();
@@ -321,6 +351,8 @@ function maybeAI(){
 function endGame(winner,reason){
   if(gameOver) return;
   gameOver=true; thinking=false; $('thinking').classList.add('hidden');
+  if(paused){ paused=false; updatePauseUI(); }
+  updateModeButtons();
   let title,sub;
   const nameOf=col=> mode=='ai'? (col==playerColor?'You win!':'Musty wins') : (col=='w'?'White wins!':'Black wins!');
   if(reason=='checkmate'){ title=nameOf(winner); sub= winner?'by checkmate':'by checkmate'; if(mode=='2p') title=(winner=='w'?'White':'Black')+' wins by checkmate'; }
@@ -358,7 +390,7 @@ function selectSquare(sq){
   selected=sq; legalForSel=game.legalMovesFor(sq); hintMove=null; renderBoard();
 }
 function handleSqTap(sq){
-  if(inReview||gameOver||thinking||!isHumanTurn()||promoPending) return;
+  if(inReview||paused||gameOver||thinking||!isHumanTurn()||promoPending) return;
   if(selected>=0){
     if(sq==selected){selected=-1;legalForSel=[];renderBoard();return;}
     if(tryMove(selected,sq)) return;
@@ -368,7 +400,7 @@ function handleSqTap(sq){
   else {selected=-1;legalForSel=[];renderBoard();}
 }
 $('board').addEventListener('pointerdown',e=>{
-  if(inReview||gameOver||thinking||!isHumanTurn()||promoPending) return;
+  if(inReview||paused||gameOver||thinking||!isHumanTurn()||promoPending) return;
   const sq=sqFromEvent(e); if(sq<0) return;
   const p=game.board[sq];
   // start potential drag if own piece
@@ -427,16 +459,52 @@ function segWire(id,fn){
 segWire('modeSeg',b=>{mode=b.dataset.mode; $('aiOptions').classList.toggle('hidden',mode!='ai'); $('modeLabel').textContent= mode=='ai'?'Play vs Musty':'2 Players — same device'; renderRatingLine();});
 segWire('colorSeg',b=>{playerColor=b.dataset.col;});
 segWire('diffSeg',b=>{difficulty=b.dataset.diff;});
-segWire('timeSeg',b=>{timeCtrl=parseInt(b.dataset.time);});
 
-async function newGame(){
+// The time control belongs to the game, not to the screen: once a game has started it can only be
+// changed by starting a fresh one, so nobody can turn a lost 1-minute game into an unlimited one.
+function gameStarted(){ return clockStarted || sanList.length>0; }
+function fmtTimeCtrl(t){ return t==0? 'Unlimited' : (t<60? t+' sec' : (t%60==0? (t/60)+' min' : Math.floor(t/60)+'m '+Math.round(t%60)+'s')); }
+function renderTimeLock(){
+  const locked=gameStarted() && !gameOver;
+  const seg=$('timeSeg'); if(seg) seg.classList.toggle('locked-time',locked);
+  const msg=$('timeLockMsg');
+  if(msg) msg.innerHTML = locked
+    ? `Time control locked at <b>${fmtTimeCtrl(timeCtrl)}</b> for this game. Changing it starts a new game.`
+    : '';
+}
+async function setTimeCtrl(t){
+  if(t===timeCtrl) return;
+  if(gameStarted() && !gameOver){
+    const ok=await askConfirm(
+      `The time control is set to ${fmtTimeCtrl(timeCtrl)} and this game is already in progress. Changing it to ${fmtTimeCtrl(t)} starts a brand-new game — your current game will be lost.`,
+      {title:'Change time control?',confirmLabel:'Restart game',danger:true});
+    if(!ok){ renderTimeSeg(); return; }
+    timeCtrl=t; renderTimeSeg(); renderTimeLock(); newGame(true); return;
+  }
+  // A finished game keeps its score sheet on screen, so only touch the displayed clocks when the
+  // next New Game will actually use the new setting on a fresh board.
+  timeCtrl=t;
+  if(!gameOver){ clocks={w:t,b:t}; clockStarted=false; }
+  renderTimeSeg(); renderAll();
+}
+function renderTimeSeg(){
+  const seg=$('timeSeg'); if(!seg) return;
+  [...seg.children].forEach(b=>b.classList.toggle('on', parseInt(b.dataset.time)===timeCtrl));
+}
+$('timeSeg').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  setTimeCtrl(parseInt(b.dataset.time));
+});
+
+async function newGame(confirmed){
   // Confirm before discarding a game that's still in progress (no prompt for a fresh board or a finished game).
-  if(sanList.length && !gameOver){
+  if(!confirmed && sanList.length && !gameOver){
     if(!await askConfirm(`Your current game (${sanList.length} move${sanList.length==1?'':'s'}) will be lost.`,{title:'Start a new game?',confirmLabel:'New Game',danger:true})) return;
   }
   if(inReview && typeof exitReviewMode=='function') exitReviewMode(true);
   game=new Chess(); snapshots=[]; sanList=[]; moveCoords=[]; selected=-1; legalForSel=[]; lastMove=null; hintMove=null;
   gameOver=false; thinking=false; clockStarted=false; promoPending=null;
+  if(paused){ paused=false; updatePauseUI(); }
   $('promoModal').classList.add('hidden'); $('gameOver').classList.add('hidden'); $('thinking').classList.add('hidden');
   if(mode=='ai'){
     const randSel=document.querySelector('#colorSeg .on')?.dataset.col=='rand';
@@ -450,13 +518,13 @@ async function newGame(){
   toast(mode=='ai'? ('New game vs Musty — you play '+(playerColor=='w'?'White':'Black')) : 'New 2-player game — White to move');
   maybeAI();
 }
-$('newGameBtn').onclick=newGame;
+$('newGameBtn').onclick=()=>newGame();
 $('goRematch').onclick=()=>{newGame();};
 $('goNew').onclick=()=>{ $('gameOver').classList.add('hidden'); document.querySelector('.setup').scrollIntoView({behavior:'smooth'}); };
 $('flipBtn').onclick=flip; $('flipBtn2').onclick=flip;
 function flip(){orientation= orientation=='w'?'b':'w'; selected=-1;legalForSel=[]; renderAll();}
 $('undoBtn').onclick=()=>{
-  if(inReview||thinking) return;
+  if(inReview||thinking||paused) return;
   const plies= mode=='ai'? Math.min(2,snapshots.length) : 1;
   if(!snapshots.length){toast('Nothing to undo');return;}
   if(gameOver && typeof unsaveCurrentGame=='function'){ try{unsaveCurrentGame();}catch(e){} }
@@ -475,7 +543,7 @@ $('drawBtn').onclick=()=>{ offerDraw(orientation); };
 $('resignTopBtn').onclick=()=>{ resignPlayer(orientation=='w'?'b':'w'); };
 $('drawTopBtn').onclick=()=>{ offerDraw(orientation=='w'?'b':'w'); };
 $('hintBtn').onclick=()=>{
-  if(inReview) return;
+  if(inReview||paused) return;
   if(gameOver||thinking||!isHumanTurn()){ if(!isHumanTurn()&&!gameOver) toast('Wait for your turn'); return; }
   const m=findBestMove(game,'hard',{deterministic:true});
   if(m){hintMove=m; renderBoard(); toast('💡 Hint: '+sqName(m.from)+' → '+sqName(m.to)); setTimeout(()=>{if(hintMove==m){hintMove=null;renderBoard();}},4000);}

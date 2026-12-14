@@ -29,6 +29,7 @@
 
   <main class="board-area">
     <div class="under-actions top-actions hidden" id="topActions">
+      <button id="pauseTopBtn" class="btn-dark">⏸ Pause</button>
       <button id="drawTopBtn" class="btn-dark">½ Offer Draw</button>
       <button id="resignTopBtn" class="btn-dark">🏳 Resign</button>
     </div>
@@ -37,6 +38,14 @@
       <div class="evalbar" title="Evaluation"><div id="evalWhite"></div><span id="evalText">0.0</span></div>
       <div id="board" class="board"></div>
       <div id="promoModal" class="promo hidden"></div>
+      <div id="pauseOverlay" class="pause-overlay hidden">
+        <div class="pause-card">
+          <div class="pause-icon"><i></i><i></i></div>
+          <div class="pause-title">Game paused</div>
+          <div class="pause-sub" id="pauseSub">Clocks are stopped and the board is locked.</div>
+          <button id="resumeBtn" class="btn-green big">▶ Resume</button>
+        </div>
+      </div>
       <div id="gameOver" class="gameover hidden">
         <div class="go-card"><div id="goTitle">Checkmate</div><div id="goSub"></div>
         <div class="go-btns"><button id="goReview" class="btn-green">🔍 Review Game</button><button id="goRematch" class="btn-gray">↻ Rematch</button><button id="goNew" class="btn-gray">New Game</button></div></div>
@@ -44,6 +53,7 @@
     </div>
     <div class="player-row" id="bottomPlayer"></div>
     <div class="under-actions">
+      <button id="pauseBtn" class="btn-dark">⏸ Pause</button>
       <button id="resignBtn" class="btn-dark">🏳 Resign</button>
       <button id="drawBtn" class="btn-dark">½ Offer Draw</button>
       <button id="hintBtn" class="btn-dark">💡 Hint</button>
@@ -92,6 +102,7 @@
       <div class="seg wrap" id="timeSeg">
         <button data-time="0">∞ Unlimited</button><button data-time="60">⚡ 1 min</button><button data-time="180">🔥 3 min</button><button data-time="300" class="on">⏱ 5 min</button><button data-time="600">🐢 10 min</button>
       </div>
+      <p class="lock-msg" id="timeLockMsg"></p>
       <button id="newGameBtn" class="btn-green big">▶ New Game</button>
       <p class="hint-text">Tip: click a piece, then a highlighted square — or drag &amp; drop it.</p>
     </div>
@@ -145,6 +156,8 @@
     <li><b>Draw:</b> stalemate, 50-move rule, or agree a draw.</li>
     <li><b>vs Musty:</b> Easy ≈ casual, Medium ≈ club beginner, Hard searches 3 moves deep.</li>
     <li><b>2 Players:</b> both players share this device. Use Flip between turns if you like.</li>
+    <li><b>Pause:</b> tap ⏸ Pause (or press <b>P</b>) to freeze the clocks and lock the board; tap Resume to carry on.</li>
+    <li><b>Time control:</b> picked before you start. Mid-game it's locked — changing it asks first, because it restarts the game.</li>
   </ul>
   <button id="rulesClose" class="btn-green">Got it</button>
 </div></div>

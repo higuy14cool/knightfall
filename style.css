@@ -285,4 +285,16 @@ body[data-pieces="royal"] .piece.b{color:#241335;-webkit-text-stroke:1px #d4af37
 .confirm-btns button{flex:1;margin-top:0}
 .btn-danger{background:#b03a2e;color:#fff;border:none;border-radius:8px;padding:11px 18px;font-size:15px;font-weight:700;cursor:pointer}
 .btn-danger:hover{background:#c0392b}
+.pause-overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.62);backdrop-filter:blur(3px);z-index:32;border-radius:4px}
+.pause-card{background:var(--panel,#262421);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:26px 30px;text-align:center;max-width:300px}
+.pause-icon{display:flex;gap:6px;justify-content:center;margin-bottom:10px}
+.pause-icon i{display:block;width:8px;height:26px;border-radius:2px;background:var(--green,#81b64c)}
+.pause-title{font-size:20px;font-weight:800;margin-bottom:6px}
+.pause-sub{font-size:13px;color:var(--mut,#9a958e);line-height:1.5;margin-bottom:16px}
+#resumeBtn{width:100%;margin:0}
+.locked-time{position:relative}
+.locked-time button{opacity:.5;cursor:not-allowed}
+.locked-time button.on{opacity:1}
+.lock-msg{font-size:12px;color:var(--mut,#9a958e);margin-top:4px;line-height:1.4}
+.lock-msg b{color:#e8c15a}
 
