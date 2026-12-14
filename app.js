@@ -1,0 +1,432 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const GLYPH={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+const MATVAL={p:1,n:3,b:3,r:5,q:9,k:0};
+let game=new Chess();
+let snapshots=[]; // deep states before each move
+let sanList=[];
+let selected=-1, legalForSel=[], lastMove=null, hintMove=null;
+let orientation='w';
+let mode='ai', playerColor='w', difficulty='medium';
+let timeCtrl=300; // seconds, 0 = unlimited
+let clocks={w:300,b:300}, clockStarted=false, clockTimer=null, gameOver=false, thinking=false;
+let soundOn=true, audioCtx=null;
+let promoPending=null; // {from,to,moves}
+let drag=null; // {from, el clone info, pointerId, moved}
+
+function snapshot(){
+  return JSON.stringify({board:game.board,turn:game.turn,castling:game.castling,ep:game.ep,half:game.half,full:game.full});
+}
+function restore(s){
+  const o=JSON.parse(s); game.board=o.board; game.turn=o.turn; game.castling=o.castling; game.ep=o.ep; game.half=o.half; game.full=o.full;
+}
+function sqName(i){return 'abcdefgh'[i%8]+(8-Math.floor(i/8))}
+function isHumanTurn(){
+  if(gameOver) return false;
+  if(mode=='2p') return true;
+  return game.turn==playerColor;
+}
+function playSound(kind){
+  if(!soundOn) return;
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    const t=audioCtx.currentTime, o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.connect(g); g.connect(audioCtx.destination);
+    const f={move:220,capture:140,check:520,castle:330,end:180,promo:440}[kind]||220;
+    o.frequency.setValueAtTime(f,t); o.frequency.exponentialRampToValueAtTime(Math.max(60,f*0.6),t+0.12);
+    if(kind=='capture'){o.type='square'}else{o.type='triangle'}
+    g.gain.setValueAtTime(0.18,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.16);
+    o.start(t); o.stop(t+0.17);
+  }catch(e){}
+}
+function toast(msg,ms=2200){const t=$('toast'); t.textContent=msg; t.classList.remove('hidden'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.add('hidden'),ms);}
+
+// ---------- rendering ----------
+function displaySquares(){
+  const sqs=[];
+  for(let dr=0;dr<8;dr++) for(let dc=0;dc<8;dc++){
+    const r= orientation=='w'? dr : 7-dr;
+    const c= orientation=='w'? dc : 7-dc;
+    sqs.push(idx(r,c));
+  }
+  return sqs;
+}
+function capturedLists(){
+  // pieces each side has captured (opponent pieces missing captured by side)
+  const start={p:8,n:2,b:2,r:2,q:1};
+  const missing={w:{...start},b:{...start}};
+  // count present (promotions complicate: count only originals crudely by excess)
+  const present={w:{p:0,n:0,b:0,r:0,q:0},b:{p:0,n:0,b:0,r:0,q:0}};
+  for(const p of game.board){ if(p&&p.t!='k') present[p.col][p.t]++; }
+  const capBy={w:[],b:[]}; // pieces white captured = black missing, adjusted for promotions (extra pieces reduce missing)
+  for(const col of ['w','b']){
+    for(const t of ['q','r','b','n','p']){
+      let miss=start[t]-present[col][t];
+      if(miss>0) for(let i=0;i<miss;i++) capBy[col=='w'?'b':'w'].push({t,col:col=='w'?'b':'w'});
+    }
+  }
+  const order={q:5,r:4,b:3,n:2,p:1};
+  capBy.w.sort((a,b)=>order[b.t]-order[a.t]); capBy.b.sort((a,b)=>order[b.t]-order[a.t]);
+  let matW=0,matB=0;
+  for(const p of game.board){ if(p){matW+= p.col=='w'?MATVAL[p.t]:0; matB+= p.col=='b'?MATVAL[p.t]:0;}}
+  return {capBy, diffW:matW-matB, diffB:matB-matW};
+}
+function fmtClock(sec){
+  sec=Math.max(0,Math.ceil(sec));
+  const m=Math.floor(sec/60), s=sec%60;
+  return timeCtrl>=600||m>=10? m+':'+String(s).padStart(2,'0') : String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+}
+function playerHTML(col,top){
+  const {capBy,diffW,diffB}=capturedLists();
+  const captured = col=='w'? capBy.w : capBy.b;
+  const capHtml=captured.map(p=>`<span class="${p.col=='w'?'cw':'cb'}">${GLYPH[p.t]}</span>`).join('');
+  const diff = col=='w'? diffW : diffB;
+  let name,sub,icon;
+  if(mode=='ai'){
+    const isAI = col!=playerColor;
+    name= isAI? 'Computer' : 'You';
+    sub= isAI? ({easy:'Easy · friendly bot',medium:'Medium · ~1200',hard:'Hard · ~1800'}[difficulty]) : (playerColor=='w'?'White':'Black');
+    icon= isAI? '🤖':'😎';
+  } else {
+    name= col=='w'?'White':'Black'; sub='Player '+(col=='w'?'1':'2')+' · local'; icon= col=='w'?'♔':'♚';
+  }
+  const active = !gameOver && game.turn==col && clockStarted!==false && sanList.length>=0 && game.turn==col;
+  const clockHtml = timeCtrl>0? `<div class="clock ${game.turn==col&&!gameOver?'on':''} ${clocks[col]<20?'low':''}" id="clock-${col}">${fmtClock(clocks[col])}</div>`:'';
+  return `<div class="avatar">${icon}</div><div class="p-info"><div class="p-name">${name} <span style="color:#9a958e;font-size:12px">(${col=='w'?'White':'Black'})</span></div>
+    <div class="captured">${capHtml}${diff>0?`<span class="mat">+${diff}</span>`:''}</div><div class="p-sub">${sub}</div></div>${clockHtml}`;
+}
+function renderPlayers(){
+  const topCol= orientation=='w'?'b':'w';
+  const botCol= orientation=='w'?'w':'b';
+  $('topPlayer').innerHTML=playerHTML(topCol,true);
+  $('bottomPlayer').innerHTML=playerHTML(botCol,false);
+  $('topPlayer').classList.toggle('active-turn', game.turn==topCol&&!gameOver);
+  $('bottomPlayer').classList.toggle('active-turn', game.turn==botCol&&!gameOver);
+}
+function renderBoard(){
+  const board=$('board'); board.innerHTML='';
+  const checkSq = game.inCheck(game.turn)? game.kingPos(game.turn) : -1;
+  const legalTos=new Map();
+  if(selected>=0) for(const m of legalForSel) legalTos.set(m.to,m);
+  for(const sq of displaySquares()){
+    const r=Math.floor(sq/8), c=sq%8;
+    const div=document.createElement('div');
+    div.className='sq '+(((r+c)%2==0)?'light':'dark');
+    div.dataset.sq=sq;
+    if(lastMove&&(sq==lastMove.from||sq==lastMove.to)) div.classList.add('last');
+    if(sq==checkSq) div.classList.add('check');
+    if(sq==selected) div.classList.add('sel');
+    // coordinates
+    const isEdgeFile = orientation=='w'? c==0 : c==7;
+    const isEdgeRank = orientation=='w'? r==7 : r==0;
+    if(isEdgeFile){const s=document.createElement('span'); s.className='coord rank'; s.textContent=8-r; div.appendChild(s);}
+    if(isEdgeRank){const s=document.createElement('span'); s.className='coord file'; s.textContent='abcdefgh'[c]; div.appendChild(s);}
+    const p=game.board[sq];
+    if(p){
+      const el=document.createElement('span');
+      el.className='piece '+p.col; el.textContent=GLYPH[p.t]; el.dataset.sq=sq;
+      div.appendChild(el);
+    }
+    if(legalTos.has(sq)){
+      const m=legalTos.get(sq);
+      const d=document.createElement('div'); d.className=(m.captured||m.enPassant)?'ring':'dot'; div.appendChild(d);
+    }
+    board.appendChild(div);
+  }
+  // hint arrow (simple highlight overlay using a div positioned over board)
+  document.querySelectorAll('.hint-arrow').forEach(e=>e.remove());
+  if(hintMove){
+    const bw=board.clientWidth;
+    for(const s of [hintMove.from,hintMove.to]){
+      const rectSq = sqToDisplayPos(s);
+      const el=document.createElement('div'); el.className='hint-arrow';
+      el.style.width=bw/8+'px'; el.style.height=bw/8+'px';
+      el.style.left=(rectSq.c*bw/8)+'px'; el.style.top=(rectSq.r*bw/8)+'px';
+      el.style.background='rgba(255,170,0,.55)'; el.style.borderRadius='0';
+      board.appendChild(el);
+    }
+  }
+}
+function sqToDisplayPos(sq){
+  let r=Math.floor(sq/8), c=sq%8;
+  if(orientation=='b'){r=7-r;c=7-c;}
+  return {r,c};
+}
+function renderMoves(){
+  const el=$('moveList');
+  if(!sanList.length){el.innerHTML='<div class="empty-moves">No moves yet.<br>White to move — good luck!</div>'; return;}
+  let html='';
+  for(let i=0;i<sanList.length;i+=2){
+    html+=`<div class="mrow"><span class="mnum">${i/2+1}.</span><span class="mv ${i==sanList.length-1?'cur':''}">${sanList[i]}</span><span class="mv ${i+1==sanList.length-1?'cur':''}">${sanList[i+1]||''}</span></div>`;
+  }
+  el.innerHTML=html; el.scrollTop=el.scrollHeight;
+}
+function renderEval(){
+  const ev=game.evaluate();
+  // clamp to +/- 500cp for bar, mate awareness via status
+  let pct=50 + 50*Math.tanh(ev/600);
+  $('evalWhite').style.height=pct+'%';
+  $('evalText').textContent= gameOver? '' : (ev>=0? '+':'')+(ev/100).toFixed(1);
+}
+function renderStatus(){
+  let txt='';
+  if(gameOver) txt=$('goTitle').textContent;
+  else if(thinking) txt='Computer thinking…';
+  else{
+    const st=game.status();
+    txt= (game.turn=='w'?'White':'Black')+' to move'+(st.check?' · Check!':'');
+  }
+  $('statusLine').textContent=txt;
+}
+function renderAll(){renderBoard(); renderPlayers(); renderMoves(); renderEval(); renderStatus();}
+
+// ---------- clocks ----------
+function startClock(){
+  if(clockTimer) return;
+  clockTimer=setInterval(()=>{
+    if(gameOver||!clockStarted||timeCtrl==0) return;
+    clocks[game.turn]=Math.max(0,clocks[game.turn]-0.1);
+    const el=document.getElementById('clock-'+game.turn);
+    if(el){el.textContent=fmtClock(clocks[game.turn]); el.classList.toggle('low',clocks[game.turn]<20);}
+    if(clocks[game.turn]<=0){
+      const winner= game.turn=='w'?'b':'w';
+      endGame(winner,'timeout');
+    }
+  },100);
+}
+function stopGameOverUI(){
+  $('gameOver').classList.add('hidden');
+}
+
+// ---------- move making ----------
+function applyMove(m){
+  snapshots.push(snapshot());
+  const san=game.moveSAN(m);
+  const wasCapture=!!(m.captured||m.enPassant);
+  game.make(m);
+  sanList.push(san);
+  lastMove=m; selected=-1; legalForSel=[]; hintMove=null;
+  clockStarted=true; startClock();
+  const st=game.status();
+  if(st.over){ renderAll(); endGame(st.winner,st.reason==='checkmate'?'checkmate':st.reason); playSound(st.reason=='checkmate'?'end':'move'); return; }
+  if(st.check) playSound('check'); else if(m.castle) playSound('castle'); else if(m.promotion) playSound('promo'); else if(wasCapture) playSound('capture'); else playSound('move');
+  renderAll();
+  maybeAI();
+}
+function tryMove(from,to){
+  const cands=legalForSel.filter(m=>m.to==to);
+  if(!cands.length) return false;
+  if(cands[0].promotion){
+    promoPending={from,to,cands};
+    showPromo(game.board[from].col);
+    return true;
+  }
+  applyMove(cands[0]); return true;
+}
+function showPromo(col){
+  const modal=$('promoModal'); modal.innerHTML='';
+  const wrap=document.createElement('div'); wrap.className='promo-pieces';
+  for(const t of ['q','r','b','n']){
+    const b=document.createElement('button');
+    b.innerHTML=`<span class="piece ${col}" style="font-size:56px;pointer-events:none">${GLYPH[t]}</span>`;
+    b.onclick=()=>{
+      const m=promoPending.cands.find(x=>x.promotion==t);
+      modal.classList.add('hidden'); promoPending=null;
+      if(m) applyMove(m);
+    };
+    wrap.appendChild(b);
+  }
+  modal.appendChild(wrap); modal.classList.remove('hidden');
+}
+function maybeAI(){
+  if(gameOver||mode!='ai'||game.turn==playerColor) return;
+  thinking=true; renderStatus();
+  $('thinking').classList.remove('hidden');
+  setTimeout(()=>{
+    if(gameOver){thinking=false;$('thinking').classList.add('hidden');return;}
+    const m=findBestMove(game,difficulty);
+    thinking=false; $('thinking').classList.add('hidden');
+    if(m) applyMove(m); else renderStatus();
+  },350);
+}
+function endGame(winner,reason){
+  if(gameOver) return;
+  gameOver=true; thinking=false; $('thinking').classList.add('hidden');
+  let title,sub;
+  const nameOf=col=> mode=='ai'? (col==playerColor?'You win!':'Computer wins') : (col=='w'?'White wins!':'Black wins!');
+  if(reason=='checkmate'){ title=nameOf(winner); sub= winner?'by checkmate':'by checkmate'; if(mode=='2p') title=(winner=='w'?'White':'Black')+' wins by checkmate'; }
+  else if(reason=='timeout'){ title=nameOf(winner); sub='on time ⏰'; if(mode=='2p') title=(winner=='w'?'White':'Black')+' wins on time'; }
+  else if(reason=='resign'){ title=nameOf(winner); sub='by resignation 🏳'; if(mode=='2p') title=(winner=='w'?'White':'Black')+' wins by resignation'; }
+  else if(reason=='stalemate'){ title='Draw'; sub='by stalemate'; }
+  else if(reason=='draw'){ title='Draw'; sub='by agreement ½–½'; }
+  else { title='Draw'; sub=reason; }
+  $('goTitle').textContent=title; $('goSub').textContent=sub;
+  $('gameOver').classList.remove('hidden');
+  playSound('end'); renderAll();
+  // renderAll calls renderStatus which reads goTitle - fine
+}
+
+// ---------- input: click + drag ----------
+function sqFromEvent(e){
+  const board=$('board'); const rect=board.getBoundingClientRect();
+  const x=e.clientX-rect.left, y=e.clientY-rect.top;
+  if(x<0||y<0||x>=rect.width||y>=rect.height) return -1;
+  const dc=Math.floor(x/rect.width*8), dr=Math.floor(y/rect.height*8);
+  const r= orientation=='w'? dr : 7-dr;
+  const c= orientation=='w'? dc : 7-dc;
+  return idx(r,c);
+}
+function selectSquare(sq){
+  selected=sq; legalForSel=game.legalMovesFor(sq); hintMove=null; renderBoard();
+}
+function handleSqTap(sq){
+  if(gameOver||thinking||!isHumanTurn()||promoPending) return;
+  if(selected>=0){
+    if(sq==selected){selected=-1;legalForSel=[];renderBoard();return;}
+    if(tryMove(selected,sq)) return;
+  }
+  const p=game.board[sq];
+  if(p&&p.col==game.turn) selectSquare(sq);
+  else {selected=-1;legalForSel=[];renderBoard();}
+}
+$('board').addEventListener('pointerdown',e=>{
+  if(gameOver||thinking||!isHumanTurn()||promoPending) return;
+  const sq=sqFromEvent(e); if(sq<0) return;
+  const p=game.board[sq];
+  // start potential drag if own piece
+  if(p&&p.col==game.turn){
+    selectSquare(sq);
+    drag={from:sq,startX:e.clientX,startY:e.clientY,moved:false,pid:e.pointerId};
+  } else {
+    drag=null;
+  }
+});
+$('board').addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!=drag.pid) return;
+  const dx=e.clientX-drag.startX, dy=e.clientY-drag.startY;
+  if(!drag.moved&&Math.hypot(dx,dy)<8) return;
+  drag.moved=true;
+  // move the piece glyph
+  const board=$('board'); const bw=board.clientWidth, sqSize=bw/8;
+  let ghost=document.getElementById('dragGhost');
+  if(!ghost){
+    const p=game.board[drag.from]; if(!p) return;
+    ghost=document.createElement('span'); ghost.id='dragGhost'; ghost.className='piece dragging '+p.col; ghost.textContent=GLYPH[p.t];
+    document.body.appendChild(ghost);
+    const src=document.querySelector(`.piece[data-sq="${drag.from}"]`); if(src) src.style.opacity='0.25';
+  }
+  ghost.style.fontSize=sqSize*0.82+'px';
+  ghost.style.left=(e.clientX-sqSize/2)+'px'; ghost.style.top=(e.clientY-sqSize/2)+'px';
+});
+function endDrag(e,cancel=true){
+  if(!drag) return;
+  const wasDrag=drag.moved, from=drag.from;
+  const ghost=document.getElementById('dragGhost'); if(ghost) ghost.remove();
+  const src=document.querySelector(`.piece[data-sq="${from}"]`); if(src) src.style.opacity='';
+  drag=null;
+  if(!wasDrag) return; // it was a click - handled on pointerup below via tap logic? we handle click separately
+  const to=sqFromEvent(e);
+  if(to>=0&&to!=from){
+    if(!tryMove(from,to)){ selected=-1;legalForSel=[];renderBoard(); }
+  } else { renderBoard(); }
+}
+$('board').addEventListener('pointerup',e=>{
+  if(drag&&drag.moved){ endDrag(e); return; }
+  if(drag){ drag=null; /* click: selection already done on pointerdown; if tapping a target square handle here */ return; }
+  // click on empty/enemy/target square (pointerdown didn't select own piece)
+  const sq=sqFromEvent(e); if(sq>=0) handleSqTap(sq);
+});
+// For click-to-move when piece already selected and clicking target: pointerdown on target does nothing, pointerup above goes to drag==null branch. Good.
+// But clicking own other piece: pointerdown selects it. Good.
+
+// ---------- controls ----------
+function segWire(id,fn){
+  $(id).addEventListener('click',e=>{
+    const b=e.target.closest('button'); if(!b) return;
+    [...$(id).children].forEach(x=>x.classList.remove('on')); b.classList.add('on'); fn(b);
+  });
+}
+segWire('modeSeg',b=>{mode=b.dataset.mode; $('aiOptions').classList.toggle('hidden',mode!='ai'); $('modeLabel').textContent= mode=='ai'?'Play vs Computer':'2 Players — same device';});
+segWire('colorSeg',b=>{playerColor=b.dataset.col;});
+segWire('diffSeg',b=>{difficulty=b.dataset.diff;});
+segWire('timeSeg',b=>{timeCtrl=parseInt(b.dataset.time);});
+
+function newGame(){
+  game=new Chess(); snapshots=[]; sanList=[]; selected=-1; legalForSel=[]; lastMove=null; hintMove=null;
+  gameOver=false; thinking=false; clockStarted=false; promoPending=null;
+  $('promoModal').classList.add('hidden'); $('gameOver').classList.add('hidden'); $('thinking').classList.add('hidden');
+  if(mode=='ai'){
+    const randSel=document.querySelector('#colorSeg .on')?.dataset.col=='rand';
+    if(randSel||playerColor=='rand') playerColor=Math.random()<0.5?'w':'b';
+    orientation=playerColor;
+  } else {
+    orientation='w';
+  }
+  clocks={w:timeCtrl||0,b:timeCtrl||0};
+  renderAll(); startClock();
+  toast(mode=='ai'? ('New game vs computer — you play '+(playerColor=='w'?'White':'Black')) : 'New 2-player game — White to move');
+  maybeAI();
+}
+$('newGameBtn').onclick=newGame;
+$('goRematch').onclick=()=>{newGame();};
+$('goNew').onclick=()=>{ $('gameOver').classList.add('hidden'); document.querySelector('.setup').scrollIntoView({behavior:'smooth'}); };
+$('flipBtn').onclick=flip; $('flipBtn2').onclick=flip;
+function flip(){orientation= orientation=='w'?'b':'w'; selected=-1;legalForSel=[]; renderAll();}
+$('undoBtn').onclick=()=>{
+  if(thinking) return;
+  const plies= mode=='ai'? Math.min(2,snapshots.length) : 1;
+  if(!snapshots.length){toast('Nothing to undo');return;}
+  gameOver=false; $('gameOver').classList.add('hidden');
+  let target=null;
+  for(let i=0;i<plies;i++){ target=snapshots.pop(); sanList.pop(); }
+  restore(target);
+  // if undoing in AI mode ended with AI to move shouldn't happen (2 plies), but guard:
+  lastMove=null; selected=-1; legalForSel=[]; hintMove=null;
+  // recompute lastMove highlight from sanList length not needed
+  renderAll(); toast('Undone'); maybeAI();
+};
+$('resignBtn').onclick=()=>{
+  if(gameOver) return;
+  if(!confirm('Resign this game?')) return;
+  const loser= mode=='ai'? playerColor : game.turn;
+  const winner= loser=='w'?'b':'w';
+  endGame(winner,'resign');
+};
+$('drawBtn').onclick=()=>{
+  if(gameOver||!sanList.length) return;
+  if(mode=='2p'){
+    if(confirm('Agree a draw?')) endGame(null,'draw');
+  } else {
+    const ev=game.evaluate(); const aiScore= playerColor=='w'? -ev: ev;
+    if(aiScore<150) endGame(null,'draw');
+    else toast('🤖 Computer declines the draw');
+  }
+};
+$('hintBtn').onclick=()=>{
+  if(gameOver||thinking||!isHumanTurn()){ if(!isHumanTurn()&&!gameOver) toast('Wait for your turn'); return; }
+  const m=findBestMove(game,'hard');
+  if(m){hintMove=m; renderBoard(); toast('💡 Hint: '+sqName(m.from)+' → '+sqName(m.to)); setTimeout(()=>{if(hintMove==m){hintMove=null;renderBoard();}},4000);}
+};
+$('copyBtn').onclick=async()=>{
+  let pgn='';
+  for(let i=0;i<sanList.length;i+=2) pgn+=`${i/2+1}. ${sanList[i]}${sanList[i+1]?' '+sanList[i+1]:''} `;
+  try{await navigator.clipboard.writeText(pgn.trim()); toast('PGN copied 📋');}
+  catch(e){toast(pgn.trim()||'No moves yet');}
+};
+$('soundBtn').onclick=()=>{soundOn=!soundOn; $('soundBtn').textContent=soundOn?'🔊':'🔇';};
+$('navRules').onclick=()=>$('rulesModal').classList.remove('hidden');
+$('rulesClose').onclick=()=>$('rulesModal').classList.add('hidden');
+$('rulesModal').addEventListener('click',e=>{if(e.target==$('rulesModal')) $('rulesModal').classList.add('hidden');});
+$('sideVsAI').onclick=()=>{ if(mode!='ai') document.querySelector('[data-mode="ai"]').click(); window.scrollTo({top:0,behavior:'smooth'}); $('newGameBtn').focus(); };
+$('side2P').onclick=()=>{ if(mode!='2p') document.querySelector('[data-mode="2p"]').click(); window.scrollTo({top:0,behavior:'smooth'}); };
+$('sideNew').onclick=newGame;
+window.addEventListener('resize',()=>renderBoard());
+
+// keyboard: u undo, f flip, n new
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName=='INPUT') return;
+  if(e.key=='u'||e.key=='U') $('undoBtn').click();
+  if(e.key=='f'||e.key=='F') flip();
+});
+
+newGame();
