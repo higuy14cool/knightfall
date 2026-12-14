@@ -200,4 +200,38 @@ function findBestMove(game,level,opts){
   for(let i=0;i<pool.length;i++){ r-=weights[i]; if(r<=0) return pool[i].m; }
   return pool[0].m;
 }
-if(typeof module!=='undefined') module.exports={Chess,findBestMove,PIECES};
+// --- Post-game analysis (used by the review coach) ---
+// Score every legal move for the side to move, from that side's perspective.
+function moveScores(g,depth){
+  const sign=g.turn=='w'?1:-1, out=[];
+  for(const m of orderMoves(g,g.allLegal(g.turn))){
+    const child=g.clone(); child.make(m);
+    let sc;
+    if(child.status().over) sc= child.status().winner==g.turn? 100000 : child.status().winner? -100000 : 0;
+    else if(depth<=1) sc=sign*child.evaluate();
+    else sc=sign*search(child,depth-1,-Infinity,Infinity);
+    out.push({m,score:Math.round(sc)});
+  }
+  out.sort((a,b)=>b.score-a.score);
+  return out;
+}
+function sameMove(a,b){ return a&&b&&a.from==b.from&&a.to==b.to&&(a.promotion||null)==(b.promotion||null); }
+// Compare the move actually played with the engine's best move.
+function analyzeMove(g,played,depth){
+  depth=depth||2;
+  const scores=moveScores(g,depth);
+  const best=scores[0];
+  const mine=scores.find(s=>sameMove(s.m,played));
+  const playedScore=mine?mine.score:best.score;
+  let cpLoss=Math.max(0,best.score-playedScore);
+  const mateMissed=best.score>90000&&playedScore<90000;
+  if(mateMissed) cpLoss=Math.max(cpLoss,600);
+  let label;
+  if(sameMove(best.m,played)) label='best';
+  else if(cpLoss<=25) label='good';
+  else if(cpLoss<=80) label='inaccuracy';
+  else if(cpLoss<=220) label='mistake';
+  else label='blunder';
+  return {bestMove:best.m,bestScore:best.score,playedScore,cpLoss,label,scores};
+}
+if(typeof module!=='undefined') module.exports={Chess,findBestMove,PIECES,search,moveScores,analyzeMove};

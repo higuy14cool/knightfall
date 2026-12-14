@@ -5,6 +5,9 @@ const MATVAL={p:1,n:3,b:3,r:5,q:9,k:0};
 let game=new Chess();
 let snapshots=[]; // deep states before each move
 let sanList=[];
+let moveCoords=[]; // {from,to,promotion} per ply, for saving/review replay
+let inReview=false; // true while the game-review view is open
+let currentView='play'; // 'play' | 'learn' | 'history'
 let selected=-1, legalForSel=[], lastMove=null, hintMove=null;
 let orientation='w';
 let mode='ai', playerColor='w', difficulty='medium';
@@ -184,7 +187,7 @@ function renderAll(){renderBoard(); renderPlayers(); renderMoves(); renderEval()
 function startClock(){
   if(clockTimer) return;
   clockTimer=setInterval(()=>{
-    if(gameOver||!clockStarted||timeCtrl==0) return;
+    if(gameOver||!clockStarted||timeCtrl==0||inReview||currentView!='play') return;
     clocks[game.turn]=Math.max(0,clocks[game.turn]-0.1);
     const el=document.getElementById('clock-'+game.turn);
     if(el){el.textContent=fmtClock(clocks[game.turn]); el.classList.toggle('low',clocks[game.turn]<20);}
@@ -205,6 +208,7 @@ function applyMove(m){
   const wasCapture=!!(m.captured||m.enPassant);
   game.make(m);
   sanList.push(san);
+  moveCoords.push({from:m.from,to:m.to,promotion:m.promotion||null,castle:m.castle||null});
   lastMove=m; selected=-1; legalForSel=[]; hintMove=null;
   clockStarted=true; startClock();
   const st=game.status();
@@ -239,11 +243,11 @@ function showPromo(col){
   modal.appendChild(wrap); modal.classList.remove('hidden');
 }
 function maybeAI(){
-  if(gameOver||mode!='ai'||game.turn==playerColor) return;
+  if(gameOver||inReview||mode!='ai'||game.turn==playerColor) return;
   thinking=true; renderStatus();
   $('thinking').classList.remove('hidden');
   setTimeout(()=>{
-    if(gameOver){thinking=false;$('thinking').classList.add('hidden');return;}
+    if(gameOver||inReview){thinking=false;$('thinking').classList.add('hidden');return;}
     const m=findBestMove(game,difficulty);
     thinking=false; $('thinking').classList.add('hidden');
     if(m) applyMove(m); else renderStatus();
@@ -262,6 +266,10 @@ function endGame(winner,reason){
   else { title='Draw'; sub=reason; }
   $('goTitle').textContent=title; $('goSub').textContent=sub;
   $('gameOver').classList.remove('hidden');
+  // Save this finished game to History (history.js), if there was any play.
+  if(typeof recordFinishedGame=='function' && sanList.length>=1){
+    try{ recordFinishedGame({winner,reason,mode,playerColor: mode=='ai'?playerColor:null,difficulty: mode=='ai'?difficulty:null,timeCtrl,sanList:sanList.slice(),moves:moveCoords.map(m=>({...m}))}); }catch(e){}
+  }
   playSound('end'); renderAll();
   // renderAll calls renderStatus which reads goTitle - fine
 }
@@ -280,7 +288,7 @@ function selectSquare(sq){
   selected=sq; legalForSel=game.legalMovesFor(sq); hintMove=null; renderBoard();
 }
 function handleSqTap(sq){
-  if(gameOver||thinking||!isHumanTurn()||promoPending) return;
+  if(inReview||gameOver||thinking||!isHumanTurn()||promoPending) return;
   if(selected>=0){
     if(sq==selected){selected=-1;legalForSel=[];renderBoard();return;}
     if(tryMove(selected,sq)) return;
@@ -290,7 +298,7 @@ function handleSqTap(sq){
   else {selected=-1;legalForSel=[];renderBoard();}
 }
 $('board').addEventListener('pointerdown',e=>{
-  if(gameOver||thinking||!isHumanTurn()||promoPending) return;
+  if(inReview||gameOver||thinking||!isHumanTurn()||promoPending) return;
   const sq=sqFromEvent(e); if(sq<0) return;
   const p=game.board[sq];
   // start potential drag if own piece
@@ -352,7 +360,8 @@ segWire('diffSeg',b=>{difficulty=b.dataset.diff;});
 segWire('timeSeg',b=>{timeCtrl=parseInt(b.dataset.time);});
 
 function newGame(){
-  game=new Chess(); snapshots=[]; sanList=[]; selected=-1; legalForSel=[]; lastMove=null; hintMove=null;
+  if(inReview && typeof exitReviewMode=='function') exitReviewMode(true);
+  game=new Chess(); snapshots=[]; sanList=[]; moveCoords=[]; selected=-1; legalForSel=[]; lastMove=null; hintMove=null;
   gameOver=false; thinking=false; clockStarted=false; promoPending=null;
   $('promoModal').classList.add('hidden'); $('gameOver').classList.add('hidden'); $('thinking').classList.add('hidden');
   if(mode=='ai'){
@@ -373,12 +382,13 @@ $('goNew').onclick=()=>{ $('gameOver').classList.add('hidden'); document.querySe
 $('flipBtn').onclick=flip; $('flipBtn2').onclick=flip;
 function flip(){orientation= orientation=='w'?'b':'w'; selected=-1;legalForSel=[]; renderAll();}
 $('undoBtn').onclick=()=>{
-  if(thinking) return;
+  if(inReview||thinking) return;
   const plies= mode=='ai'? Math.min(2,snapshots.length) : 1;
   if(!snapshots.length){toast('Nothing to undo');return;}
+  if(gameOver && typeof unsaveCurrentGame=='function'){ try{unsaveCurrentGame();}catch(e){} }
   gameOver=false; $('gameOver').classList.add('hidden');
   let target=null;
-  for(let i=0;i<plies;i++){ target=snapshots.pop(); sanList.pop(); }
+  for(let i=0;i<plies;i++){ target=snapshots.pop(); sanList.pop(); moveCoords.pop(); }
   restore(target);
   // if undoing in AI mode ended with AI to move shouldn't happen (2 plies), but guard:
   lastMove=null; selected=-1; legalForSel=[]; hintMove=null;
@@ -403,6 +413,7 @@ $('drawBtn').onclick=()=>{
   }
 };
 $('hintBtn').onclick=()=>{
+  if(inReview) return;
   if(gameOver||thinking||!isHumanTurn()){ if(!isHumanTurn()&&!gameOver) toast('Wait for your turn'); return; }
   const m=findBestMove(game,'hard',{deterministic:true});
   if(m){hintMove=m; renderBoard(); toast('💡 Hint: '+sqName(m.from)+' → '+sqName(m.to)); setTimeout(()=>{if(hintMove==m){hintMove=null;renderBoard();}},4000);}
@@ -417,9 +428,31 @@ $('soundBtn').onclick=()=>{soundOn=!soundOn; $('soundBtn').textContent=soundOn?'
 $('navRules').onclick=()=>$('rulesModal').classList.remove('hidden');
 $('rulesClose').onclick=()=>$('rulesModal').classList.add('hidden');
 $('rulesModal').addEventListener('click',e=>{if(e.target==$('rulesModal')) $('rulesModal').classList.add('hidden');});
-$('sideVsAI').onclick=()=>{ if(mode!='ai') document.querySelector('[data-mode="ai"]').click(); window.scrollTo({top:0,behavior:'smooth'}); $('newGameBtn').focus(); };
-$('side2P').onclick=()=>{ if(mode!='2p') document.querySelector('[data-mode="2p"]').click(); window.scrollTo({top:0,behavior:'smooth'}); };
-$('sideNew').onclick=newGame;
+$('sideVsAI').onclick=()=>{ showView('play'); if(mode!='ai') document.querySelector('[data-mode="ai"]').click(); window.scrollTo({top:0,behavior:'smooth'}); $('newGameBtn').focus(); };
+$('side2P').onclick=()=>{ showView('play'); if(mode!='2p') document.querySelector('[data-mode="2p"]').click(); window.scrollTo({top:0,behavior:'smooth'}); };
+$('sideNew').onclick=()=>{ showView('play'); newGame(); };
+$('goReview').onclick=()=>{
+  $('gameOver').classList.add('hidden');
+  if(typeof enterLiveReview=='function') enterLiveReview();
+};
+
+// ---------- views: Play / Learn / History ----------
+function showView(name){
+  if(name!='play' && inReview && typeof exitReviewMode=='function') exitReviewMode();
+  currentView=name;
+  $('viewPlay').classList.toggle('hidden',name!='play');
+  $('viewLearn').classList.toggle('hidden',name!='learn');
+  $('viewHistory').classList.toggle('hidden',name!='history');
+  document.querySelectorAll('.navbtn[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab==name));
+  if(name=='history' && typeof refreshHistory=='function') refreshHistory();
+  if(name=='learn' && typeof refreshLearn=='function') refreshLearn();
+  if(name=='play') renderBoard();
+  window.scrollTo({top:0});
+}
+document.querySelectorAll('.navbtn[data-tab]').forEach(b=>{ b.onclick=()=>showView(b.dataset.tab); });
+const sidePlayEl=$('sidePlay'); if(sidePlayEl) sidePlayEl.onclick=()=>showView('play');
+const sideLearnEl=$('sideLearn'); if(sideLearnEl) sideLearnEl.onclick=()=>showView('learn');
+const sideHistEl=$('sideHistory'); if(sideHistEl) sideHistEl.onclick=()=>showView('history');
 window.addEventListener('resize',()=>renderBoard());
 
 // keyboard: u undo, f flip, n new

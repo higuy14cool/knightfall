@@ -1,0 +1,293 @@
+'use strict';
+// ---------- game review: step through a finished game with coach comments ----------
+let reviewState=null; // {record, ply, posList, cache:{}, savedLive}
+
+const PIECE_NAME={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'};
+const LABEL_BADGE={
+  best:['🟢 Best move','badge-best'],
+  good:['👍 Good move','badge-good'],
+  inaccuracy:['🤔 Inaccuracy','badge-inaccuracy'],
+  mistake:['😬 Mistake','badge-mistake'],
+  blunder:['💥 Blunder','badge-blunder'],
+};
+
+function buildPositions(rec){
+  const pos=[new Chess()];
+  const g=new Chess();
+  for(const mv of (rec.moves||[])){
+    const m=g.allLegal(g.turn).find(x=>x.from==mv.from&&x.to==mv.to&&(x.promotion||null)==(mv.promotion||null));
+    if(!m) break;
+    g.make(m);
+    pos.push(g.clone());
+  }
+  return pos;
+}
+function reviewMover(rec,i){ return i%2==0?'w':'b'; }
+function reviewWho(rec,i){
+  const mover=reviewMover(rec,i);
+  if(rec.mode=='ai') return mover==rec.playerColor?'You':'Computer';
+  return mover=='w'?'White':'Black';
+}
+function analyzePly(i){
+  const rs=reviewState; if(!rs) return null;
+  if(rs.cache[i]) return rs.cache[i];
+  const rec=rs.record;
+  const gBefore=rs.posList[i];
+  const mv=rec.moves[i];
+  const played=gBefore.allLegal(gBefore.turn).find(x=>x.from==mv.from&&x.to==mv.to&&(x.promotion||null)==(mv.promotion||null));
+  if(!played) return null;
+  const t0=Date.now();
+  const res=analyzeMove(gBefore,played,2);
+  res.san=rec.sanList[i]||'';
+  res.moveNumber=Math.floor(i/2)+1;
+  res.mover=reviewMover(rec,i);
+  res.who=reviewWho(rec,i);
+  res.pieceType=(gBefore.board[played.from]||{}).t||'p';
+  res.capturedType=played.captured?played.captured.t:null;
+  res.isCastle=!!played.castle;
+  res.isCheck=res.san.includes('+');
+  res.isMate=res.san.includes('#');
+  res.bestSan=gBefore.moveSAN(res.bestMove);
+  // What does the opponent get to grab after this move? (first move of the reply)
+  res.reply=null;
+  try{
+    const gAfter=rs.posList[i+1];
+    if(gAfter && !gAfter.status().over){
+      const replyScores=moveScores(gAfter,1);
+      if(replyScores.length) res.reply=replyScores[0];
+    }
+  }catch(e){}
+  res.ms=Date.now()-t0;
+  rs.cache[i]=res;
+  return res;
+}
+function coachTextFor(res){
+  const san=res.san, best=res.bestSan;
+  const pawns=res.cpLoss>=90000?'the whole game':('≈'+(res.cpLoss/100).toFixed(1)+' pawn'+((res.cpLoss/100)==1?'':'s'));
+  let tip='';
+  if(res.reply && res.reply.m && res.reply.m.captured && VAL[res.reply.m.captured.t]>=VAL.r && res.cpLoss>80){
+    tip=` This lets the opponent answer with ${reviewWhoFrom(res)} capturing your ${PIECE_NAME[res.reply.m.captured.t]} — before every move, ask yourself: "what can my opponent take?"`;
+  } else if(res.isCastle){
+    tip=' Castling tucks your king away behind its pawns and connects your rooks — one of the best habits in chess.';
+  } else if(res.pieceType=='p' && res.cpLoss>80){
+    tip=' Pawn moves can\'t be taken back, and a pawn that advances stops defending the square behind it. Push pawns with a plan.';
+  } else if(res.cpLoss>80){
+    tip=' A good habit: scan checks, captures and threats (in that order) before you move. It catches most tactics.';
+  }
+  if(res.isMate) return `🏁 ${res.who} delivers checkmate with ${san}. Game over — beautifully finished!`;
+  switch(res.label){
+    case 'best': return `${res.who} — ${san} is the engine's top choice here. ${res.capturedType?'Winning material with a capture, nicely spotted.':res.isCheck?'A checking move that keeps the pressure on.':'Exactly the move the engine recommends.'}`;
+    case 'good': return `${san} is a good, solid move. The engine slightly prefers ${best}, but yours loses almost nothing (${pawns}).`;
+    case 'inaccuracy': return `${san} is playable, but ${best} was stronger. It costs about ${pawns} — small slips like this are where games are won and lost.`;
+    case 'mistake': return `Hmm, ${san} lets some ground slip away (${pawns} worse). The engine wanted ${best}.${tip}`;
+    case 'blunder': return res.cpLoss>=90000
+      ? `💥 ${san} loses by force — the engine had ${best}. ${tip}`
+      : `💥 Ouch — ${san} is a blunder worth ${pawns}. The engine wanted ${best}.${tip}`;
+  }
+  return '';
+}
+function reviewWhoFrom(res){ return res.mover=='w'?'Black':'White'; }
+
+function enterReviewRecord(rec){
+  if(!rec || !rec.moves || !rec.moves.length){ toast('This game has no moves to review'); return; }
+  if(inReview && typeof exitReviewMode=='function') exitReviewMode(true);
+  const savedLive={
+    snap: snapshot(), sanList: sanList.slice(),
+    moveCoords: moveCoords.map(m=>({...m})),
+    gameOver, orientation,
+  };
+  inReview=true;
+  document.body.classList.add('reviewing');
+  $('setupBox').classList.add('hidden');
+  $('reviewBox').classList.remove('hidden');
+  $('gameOver').classList.add('hidden');
+  $('thinking').classList.add('hidden');
+  thinking=false;
+  orientation = rec.mode=='ai' ? (rec.playerColor||'w') : 'w';
+  reviewState={record:rec, ply:rec.moves.length, posList:buildPositions(rec), cache:{}, savedLive};
+  $('coachBadge').textContent='🦉 Coach Knightfall';
+  $('coachBadge').className='coach-badge';
+  $('coachMoveLabel').textContent='Game Review';
+  $('coachBestBtn').disabled=false;
+  updateReviewSummary(true);
+  renderReviewMistakes();
+  goToPly(rec.moves.length);
+  scheduleFullAnalysis();
+}
+function enterLiveReview(){
+  let rec=null;
+  if(typeof currentSavedId!='undefined' && currentSavedId && typeof loadHistory=='function'){
+    rec=loadHistory().find(r=>r.id==currentSavedId);
+  }
+  if(!rec){
+    const st=game.status();
+    rec={sanList:sanList.slice(),moves:moveCoords.map(m=>({...m})),mode,playerColor:mode=='ai'?playerColor:null,
+      difficulty:mode=='ai'?difficulty:null,timeCtrl,winner:st.over?st.winner:null,reason:st.reason||'draw'};
+  }
+  enterReviewRecord(rec);
+}
+function exitReviewMode(skipRestore){
+  if(!inReview) return;
+  inReview=false;
+  document.body.classList.remove('reviewing');
+  $('reviewBox').classList.add('hidden');
+  $('setupBox').classList.remove('hidden');
+  const sv=reviewState?reviewState.savedLive:null;
+  reviewState=null;
+  if(sv && !skipRestore){
+    game=new Chess(); restore(sv.snap);
+    sanList=sv.sanList; moveCoords=sv.moveCoords;
+    gameOver=sv.gameOver; orientation=sv.orientation;
+    selected=-1; legalForSel=[]; hintMove=null; lastMove=null;
+    renderAll();
+  }
+}
+function goToPly(n){
+  const rs=reviewState; if(!rs) return;
+  n=Math.max(0,Math.min(n,rs.posList.length-1));
+  rs.ply=n;
+  game=rs.posList[n];
+  lastMove= n>0? {from:rs.record.moves[n-1].from,to:rs.record.moves[n-1].to} : null;
+  selected=-1; legalForSel=[]; hintMove=null;
+  renderAll();
+  renderReviewMoveList();
+  updateCoachForPly(n);
+}
+// analyse plies in the background (one per tick) so the whole game gets graded
+function scheduleFullAnalysis(){
+  const rs=reviewState; if(!rs) return;
+  const total=rs.record.moves.length;
+  let i=0;
+  (function step(){
+    if(!reviewState||reviewState!==rs) return;
+    while(i<total && rs.cache[i]) i++;
+    if(i>=total){
+      updateReviewSummary(false);
+      renderReviewMistakes();
+      renderReviewMoveList();
+      const cur=rs.ply; // refresh current coach card now that data is ready
+      updateCoachForPly(cur);
+      return;
+    }
+    analyzePly(i); i++;
+    const done=Object.keys(rs.cache).length;
+    $('coachBadge').textContent=`🦉 Analysing… ${done}/${total}`;
+    setTimeout(step,0);
+  })();
+}
+function focusColor(rec){ return rec.mode=='ai' ? rec.playerColor : null; }
+function updateReviewSummary(){
+  const rs=reviewState; if(!rs) return;
+  const rec=rs.record;
+  const total=rec.moves.length;
+  const done=Object.keys(rs.cache).length;
+  const title = typeof resultLabel=='function' ? resultLabel(rec) : 'Game review';
+  const opening = typeof openingName=='function' ? openingName(rec.sanList||[]) : '';
+  let html=`<strong>${title}</strong> · ${opening} · ${Math.ceil(total/2)} moves`;
+  if(typeof fmtTimeName=='function') html+=` · ${fmtTimeName(rec.timeCtrl)}`;
+  if(done<total){ $('reviewSummary').innerHTML=html+`<br><span class="muted">🦉 Coach is analysing every move… ${done}/${total}</span>`; return; }
+  const focus=focusColor(rec);
+  const sides = focus? [[focus,'You']] : [['w','White'],['b','Black']];
+  const parts=sides.map(([col,name])=>{
+    const counts={best:0,good:0,inaccuracy:0,mistake:0,blunder:0};
+    let loss=0,n=0;
+    for(let i=0;i<total;i++){ const r=rs.cache[i]; if(r&&r.mover==col){ counts[r.label]++; loss+=Math.min(r.cpLoss,900); n++; } }
+    const avg= n? Math.round(loss/n) : 0;
+    return `${name}: 🟢${counts.best} 👍${counts.good} 🤔${counts.inaccuracy} 😬${counts.mistake} 💥${counts.blunder} <span class="muted">(avg ${avg}cp lost/move)</span>`;
+  });
+  $('reviewSummary').innerHTML=html+'<br>'+parts.join('<br>');
+}
+function renderReviewMistakes(){
+  const el=$('reviewMistakes'); if(!el) return;
+  const rs=reviewState;
+  if(!rs){ el.innerHTML=''; return; }
+  const rec=rs.record, focus=focusColor(rec);
+  const items=[];
+  for(let i=0;i<rec.moves.length;i++){
+    const r=rs.cache[i]; if(!r) continue;
+    if(focus && r.mover!=focus) continue;
+    if(r.label=='mistake'||r.label=='blunder') items.push({i,r});
+  }
+  items.sort((a,b)=>b.r.cpLoss-a.r.cpLoss);
+  if(!items.length){
+    el.innerHTML= Object.keys(rs.cache).length>=rec.moves.length
+      ? `<div class="mistakes-ok">🎉 ${focus?'You played':'Both sides played'} a clean game — no mistakes over ~1 pawn!</div>` : '';
+    return;
+  }
+  const top=items.slice(0,3);
+  el.innerHTML=`<div class="mistakes-head">🔎 Biggest ${focus?'your ':''}mistakes (tap to jump):</div>`+top.map(({i,r})=>{
+    const what = r.cpLoss>=90000?'loses by force':('costs ≈'+(r.cpLoss/100).toFixed(1)+' pawns');
+    return `<button class="mistake-chip" data-ply="${i+1}">Move ${r.moveNumber}${r.mover=='b'?'…':'.'} <strong>${r.san}</strong> — ${what}, wanted ${r.bestSan}</button>`;
+  }).join('');
+  el.querySelectorAll('[data-ply]').forEach(b=>{ b.onclick=()=>goToPly(parseInt(b.dataset.ply)); });
+}
+function renderReviewMoveList(){
+  const el=$('reviewMoveList'); if(!el) return;
+  const rs=reviewState; if(!rs){ el.innerHTML=''; return; }
+  const rec=rs.record;
+  let html='';
+  for(let n=1;n<=Math.ceil(rec.moves.length/2);n++){
+    html+=`<span class="rv-num">${n}.</span>`;
+    for(const off of [0,1]){
+      const i=(n-1)*2+off;
+      if(i>=rec.moves.length){ html+='<span class="rv-san empty"></span>'; continue; }
+      const r=rs.cache[i];
+      const dot=r?`<i class="dot dot-${r.label}"></i>`:'';
+      html+=`<button class="rv-san ${rs.ply==i+1?'cur':''}" data-ply="${i+1}">${dot}${rec.sanList[i]||''}</button>`;
+    }
+  }
+  el.innerHTML=html;
+  el.querySelectorAll('[data-ply]').forEach(b=>{ b.onclick=()=>goToPly(parseInt(b.dataset.ply)); });
+  const cur=el.querySelector('.cur'); if(cur) cur.scrollIntoView({block:'nearest'});
+}
+function updateCoachForPly(n){
+  const rs=reviewState; if(!rs) return;
+  const rec=rs.record;
+  $('rvPos').textContent=`${n} / ${rec.moves.length}`;
+  if(n==0){
+    $('coachMoveLabel').textContent='Starting position';
+    $('coachBadge').textContent='🦉 Coach Knightfall'; $('coachBadge').className='coach-badge';
+    $('coachText').textContent= typeof openingName=='function'
+      ? `This game opened as the ${openingName(rec.sanList||[])}. Tap ▶ (or press →) to step through it — I'll grade every move and teach as we go.`
+      : 'Tap ▶ to step through the game.';
+    $('coachBestBtn').disabled=true;
+    return;
+  }
+  $('coachBestBtn').disabled=false;
+  const i=n-1;
+  $('coachMoveLabel').textContent=`Move ${Math.floor(i/2)+1}${i%2?'…':'...'} — ${reviewWho(rec,i)} played ${(rec.sanList||[])[i]||''}`;
+  $('coachText').textContent='🦉 Coach is looking at this move…';
+  setTimeout(()=>{
+    if(!reviewState||reviewState!==rs||rs.ply!==n) return;
+    const res=analyzePly(i); if(!res) return;
+    const [txt,cls]=LABEL_BADGE[res.label]||['',''];
+    $('coachBadge').textContent=txt; $('coachBadge').className='coach-badge '+cls;
+    $('coachText').textContent=coachTextFor(res);
+    renderReviewMoveList();
+  },30);
+}
+// wire buttons (app.js has already loaded, so $ is available)
+$('rvFirst').onclick=()=>goToPly(0);
+$('rvLast').onclick=()=>{ if(reviewState) goToPly(reviewState.record.moves.length); };
+$('rvPrev').onclick=()=>{ if(reviewState) goToPly(reviewState.ply-1); };
+$('rvNext').onclick=()=>{ if(reviewState) goToPly(reviewState.ply+1); };
+$('reviewExit').onclick=()=>exitReviewMode();
+$('coachBestBtn').onclick=()=>{
+  const rs=reviewState; if(!rs||rs.ply==0) return;
+  const i=rs.ply-1;
+  const res=analyzePly(i); if(!res) return;
+  game=rs.posList[i];
+  lastMove=null; selected=-1; legalForSel=[];
+  hintMove=res.bestMove;
+  renderBoard();
+  const base=coachTextFor(res);
+  $('coachText').textContent=base+`  💡 The engine's best move was ${res.bestSan} — shown by the arrow on the board.`;
+};
+document.addEventListener('keydown',e=>{
+  if(!inReview) return;
+  if(e.key=='ArrowRight'){ goToPly(reviewState.ply+1); e.preventDefault(); }
+  else if(e.key=='ArrowLeft'){ goToPly(reviewState.ply-1); e.preventDefault(); }
+  else if(e.key=='Home'){ goToPly(0); }
+  else if(e.key=='End'){ goToPly(reviewState.record.moves.length); }
+  else if(e.key=='Escape'){ exitReviewMode(); }
+});
