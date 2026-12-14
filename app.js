@@ -198,7 +198,31 @@ function renderRatingLine(){
   const r= typeof loadRating=='function'? loadRating() : {rating:800,games:0};
   el.innerHTML=`⭐ <b>Your rating vs Musty: ${r.rating}</b> <span class="muted">(${r.games} rated game${r.games==1?'':'s'})</span><br><span class="muted">You start at 800. Beat Musty to gain points, draw to gain a little, lose to drop. Musty is rated ~600 (Easy), ~1100 (Medium), ~1600 (Hard). Full details on the History page.</span>`;
 }
-function renderAll(){renderBoard(); renderPlayers(); renderMoves(); renderEval(); renderStatus(); renderRatingLine();}
+function renderAll(){renderBoard(); renderPlayers(); renderMoves(); renderEval(); renderStatus(); renderRatingLine(); updateModeButtons();}
+// Vs Musty: no Offer Draw button (Hint stays). 2 Players: no Hint, and the top player gets their own Offer Draw / Resign buttons above their player bar.
+function updateModeButtons(){
+  const is2p = mode=='2p';
+  const show = is2p && !inReview && !gameOver;
+  $('drawBtn').classList.toggle('hidden', !show);
+  $('hintBtn').classList.toggle('hidden', is2p || inReview);
+  const ta=$('topActions'); if(ta) ta.classList.toggle('hidden', !show);
+}
+function colName(col){ return col=='w'?'White':'Black'; }
+function offerDraw(fromCol){
+  if(gameOver||inReview||!sanList.length) return;
+  const otherCol = fromCol=='w'?'b':'w';
+  if(confirm(`${colName(otherCol)} — do you agree to a draw with ${colName(fromCol)}?`)){
+    endGame(null,'draw');
+  } else {
+    toast(`½ ${colName(otherCol)} declines the draw`);
+  }
+}
+function resignPlayer(col){
+  if(gameOver||inReview) return;
+  const who = mode=='ai'? 'You' : colName(col);
+  if(!confirm(`${who} resign this game?`)) return;
+  endGame(col=='w'?'b':'w','resign');
+}
 
 // ---------- clocks ----------
 function startClock(){
@@ -417,23 +441,11 @@ $('undoBtn').onclick=()=>{
   // recompute lastMove highlight from sanList length not needed
   renderAll(); toast('Undone'); maybeAI();
 };
-$('resignBtn').onclick=()=>{
-  if(gameOver) return;
-  if(!confirm('Resign this game?')) return;
-  const loser= mode=='ai'? playerColor : game.turn;
-  const winner= loser=='w'?'b':'w';
-  endGame(winner,'resign');
-};
-$('drawBtn').onclick=()=>{
-  if(gameOver||!sanList.length) return;
-  if(mode=='2p'){
-    if(confirm('Agree a draw?')) endGame(null,'draw');
-  } else {
-    const ev=game.evaluate(); const aiScore= playerColor=='w'? -ev: ev;
-    if(aiScore<150) endGame(null,'draw');
-    else toast('♞ Musty declines the draw');
-  }
-};
+// Bottom buttons belong to the bottom player (in AI mode: you). Top buttons (2P only) belong to the top player.
+$('resignBtn').onclick=()=>{ resignPlayer(mode=='ai'? playerColor : orientation); };
+$('drawBtn').onclick=()=>{ offerDraw(orientation); };
+$('resignTopBtn').onclick=()=>{ resignPlayer(orientation=='w'?'b':'w'); };
+$('drawTopBtn').onclick=()=>{ offerDraw(orientation=='w'?'b':'w'); };
 $('hintBtn').onclick=()=>{
   if(inReview) return;
   if(gameOver||thinking||!isHumanTurn()){ if(!isHumanTurn()&&!gameOver) toast('Wait for your turn'); return; }

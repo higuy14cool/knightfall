@@ -278,4 +278,5 @@ body[data-pieces="royal"] .piece.b{color:#241335;-webkit-text-stroke:1px #d4af37
 .board-prev{width:44px;height:44px;border-radius:5px;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;margin-bottom:4px}
 .board-prev i{display:block}
 .piece-prev{display:flex;gap:12px;font-size:34px;line-height:1;margin-bottom:2px;font-family:"Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans","Apple Symbols",sans-serif}
+.top-actions{justify-content:flex-end;margin:0 0 6px}
 
