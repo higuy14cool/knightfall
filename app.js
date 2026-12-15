@@ -163,6 +163,8 @@ function renderBoard(){
     if(p){
       const el=document.createElement('span');
       el.className='piece '+p.col; el.textContent=glyphFor(p.col,p.t); el.dataset.sq=sq;
+      // 2-player on a flat device: the player on the far side reads their own pieces upright
+      if(mode=='2p' && p.col!=orientation) el.classList.add('rot');
       div.appendChild(el);
     }
     if(legalTos.has(sq)){
@@ -422,7 +424,8 @@ $('board').addEventListener('pointermove',e=>{
   let ghost=document.getElementById('dragGhost');
   if(!ghost){
     const p=game.board[drag.from]; if(!p) return;
-    ghost=document.createElement('span'); ghost.id='dragGhost'; ghost.className='piece dragging '+p.col; ghost.textContent=glyphFor(p.col,p.t);
+    ghost=document.createElement('span'); ghost.id='dragGhost'; ghost.className='piece dragging '+p.col+(mode=='2p'&&p.col!=orientation?' rot':'');
+    ghost.textContent=glyphFor(p.col,p.t);
     document.body.appendChild(ghost);
     const src=document.querySelector(`.piece[data-sq="${drag.from}"]`); if(src) src.style.opacity='0.25';
   }
@@ -457,7 +460,7 @@ function segWire(id,fn){
     [...$(id).children].forEach(x=>x.classList.remove('on')); b.classList.add('on'); fn(b);
   });
 }
-segWire('modeSeg',b=>{mode=b.dataset.mode; $('aiOptions').classList.toggle('hidden',mode!='ai'); $('modeLabel').textContent= mode=='ai'?'Play vs Musty':'2 Players — same device'; renderRatingLine();});
+segWire('modeSeg',b=>{mode=b.dataset.mode; $('aiOptions').classList.toggle('hidden',mode!='ai'); $('modeLabel').textContent= mode=='ai'?'Play vs Musty':'2 Players — same device'; renderRatingLine(); renderBoard();});
 segWire('colorSeg',b=>{playerColor=b.dataset.col;});
 segWire('diffSeg',b=>{difficulty=b.dataset.diff;});
 
