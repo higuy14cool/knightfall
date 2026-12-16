@@ -14,19 +14,19 @@
   <nav class="topnav"><button class="navbtn active" data-tab="play">▶ Play</button><button class="navbtn" data-tab="learn">🎓 Learn</button><button class="navbtn" data-tab="history">📚 History</button><button class="navbtn" data-tab="settings">⚙️ Settings</button><button class="navbtn" id="navRules">📖 Rules</button></nav>
   <div class="top-right"><span class="badge">No sign-up · No internet needed</span><button id="soundBtn" class="iconbtn" title="Sound on/off">🔊</button></div>
 </header>
+<aside class="sidenav" id="sidenav" aria-label="Main menu">
+  <div class="side-item" id="sidePlay"><span class="s-ico">♟️</span><span class="s-label">Play Chess</span></div>
+  <div class="side-item" id="sideVsAI"><span class="s-ico">♞</span><span class="s-label">vs Musty</span></div>
+  <div class="side-item" id="side2P"><span class="s-ico">👥</span><span class="s-label">2 Players</span></div>
+  <div class="side-item" id="sideLearn"><span class="s-ico">🎓</span><span class="s-label">Learn Chess</span></div>
+  <div class="side-item" id="sideHistory"><span class="s-ico">📚</span><span class="s-label">My History</span></div>
+  <div class="side-item" id="sideSettings"><span class="s-ico">⚙️</span><span class="s-label">Settings</span></div>
+  <div class="side-item" id="sideNew"><span class="s-ico">➕</span><span class="s-label">New Game</span></div>
+  <div class="side-foot">Works offline.<br>Your games stay<br>on this device.<br><br><a class="icon-download" href="icon-512.png" download="knightfall-icon-512.png">⬇ Download app icon</a></div>
+</aside>
+<div class="app-body">
 <section id="viewPlay">
 <div class="layout">
-  <aside class="sidenav">
-    <div class="side-item" id="sidePlay"><span>♟️</span> Play Chess</div>
-    <div class="side-item" id="sideVsAI"><span>♞</span> vs Musty</div>
-    <div class="side-item" id="side2P"><span>👥</span> 2 Players</div>
-    <div class="side-item" id="sideLearn"><span>🎓</span> Learn Chess</div>
-    <div class="side-item" id="sideHistory"><span>📚</span> My History</div>
-    <div class="side-item" id="sideSettings"><span>⚙️</span> Settings</div>
-    <div class="side-item" id="sideNew"><span>➕</span> New Game</div>
-    <div class="side-foot">Works offline.<br>Your games stay<br>on this device.<br><br><a class="icon-download" href="icon-512.png" download="knightfall-icon-512.png">⬇ Download app icon</a></div>
-  </aside>
-
   <main class="board-area">
     <div class="under-actions top-actions hidden" id="topActions">
       <button id="pauseTopBtn" class="btn-dark">⏸ Pause</button>
@@ -150,6 +150,7 @@
     <div id="settingsRoot"></div>
   </div>
 </section>
+</div><!-- /app-body -->
 
 <div id="rulesModal" class="modal hidden"><div class="modal-card">
   <h2>How to play</h2>

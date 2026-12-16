@@ -142,6 +142,9 @@ function renderPlayers(){
   $('bottomPlayer').classList.toggle('active-turn', game.turn==botCol&&!gameOver);
 }
 function renderBoard(){
+  // size pieces from the board itself (not screen height) so glyphs always fit their squares
+  const bEl=document.getElementById('board'), bw=bEl&&bEl.clientWidth;
+  if(bw) bEl.style.setProperty('--piece', (bw/8*0.82)+'px');
   const board=$('board'); board.innerHTML='';
   const checkSq = game.inCheck(game.turn)? game.kingPos(game.turn) : -1;
   const legalTos=new Map();
@@ -567,8 +570,8 @@ $('soundBtn').onclick=()=>{
 $('navRules').onclick=()=>$('rulesModal').classList.remove('hidden');
 $('rulesClose').onclick=()=>$('rulesModal').classList.add('hidden');
 $('rulesModal').addEventListener('click',e=>{if(e.target==$('rulesModal')) $('rulesModal').classList.add('hidden');});
-$('sideVsAI').onclick=()=>{ showView('play'); if(mode!='ai') document.querySelector('[data-mode="ai"]').click(); window.scrollTo({top:0,behavior:'smooth'}); $('newGameBtn').focus(); };
-$('side2P').onclick=()=>{ showView('play'); if(mode!='2p') document.querySelector('[data-mode="2p"]').click(); window.scrollTo({top:0,behavior:'smooth'}); };
+$('sideVsAI').onclick=()=>{ showView('play'); $('sidePlay').classList.remove('active'); $('sideVsAI').classList.add('active'); if(mode!='ai') document.querySelector('[data-mode="ai"]').click(); window.scrollTo({top:0,behavior:'smooth'}); $('newGameBtn').focus(); };
+$('side2P').onclick=()=>{ showView('play'); $('sidePlay').classList.remove('active'); $('side2P').classList.add('active'); if(mode!='2p') document.querySelector('[data-mode="2p"]').click(); window.scrollTo({top:0,behavior:'smooth'}); };
 $('sideNew').onclick=()=>{ showView('play'); newGame(); };
 $('goReview').onclick=()=>{
   $('gameOver').classList.add('hidden');
@@ -584,6 +587,9 @@ function showView(name){
   $('viewHistory').classList.toggle('hidden',name!='history');
   const vsEl=$('viewSettings'); if(vsEl) vsEl.classList.toggle('hidden',name!='settings');
   document.querySelectorAll('.navbtn[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab==name));
+  document.querySelectorAll('.sidenav .side-item').forEach(el=>el.classList.remove('active'));
+  const sideFor={play:'sidePlay',learn:'sideLearn',history:'sideHistory',settings:'sideSettings'}[name];
+  const sideEl=sideFor&&$(sideFor); if(sideEl) sideEl.classList.add('active');
   if(name=='history' && typeof refreshHistory=='function') refreshHistory();
   if(name=='learn' && typeof refreshLearn=='function') refreshLearn();
   if(name=='settings' && typeof refreshSettings=='function') refreshSettings();
